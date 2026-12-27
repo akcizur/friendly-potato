@@ -118,3 +118,54 @@ test('living world NPCs obey leash limit, brake physically, pause/change pace, a
     assert.ok(d <= LEASH_MAX_LENGTH + 0.5, `leash exceeded max length: ${d.toFixed(2)}m`);
   }
 });
+
+
+test('coincident circles separate deterministically without remaining stacked', () => {
+  const a = { x: 0, z: 0, vx: 0, vz: 0, mass: 78, radius: 0.3 };
+  const b = { x: 0, z: 0, vx: 0, vz: 0, mass: 78, radius: 0.3 };
+
+  const first = resolveCircleImpulse(a, b, 0);
+  assert.ok(first);
+  assert.ok(Number.isFinite(first.normalX) && Number.isFinite(first.normalZ));
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.45);
+
+  for (let i = 0; i < 8; i++) resolveCircleImpulse(a, b, 0);
+  const remaining = Math.hypot(a.x - b.x, a.z - b.z);
+  assert.ok(remaining >= 0.59, `bodies should no longer interpenetrate: ${remaining.toFixed(3)}m`);
+});
+
+test('vehicle collision hitbox follows vehicle yaw instead of world axes', () => {
+  const car = {
+    x: 0,
+    z: 0,
+    halfLen: 2.0,
+    halfWidth: 0.8,
+    vx: 0,
+    vz: 0,
+    mass: 1200,
+    yaw: Math.PI / 2,
+  };
+  const frontPedestrian = {
+    x: 0,
+    z: -2.05,
+    vx: 0,
+    vz: 1.5,
+    mass: 78,
+    radius: 0.3,
+  };
+  const frontHit = resolveMovingAabbVsCircle(frontPedestrian, car, 0);
+  assert.ok(frontHit, 'pedestrian in front of rotated vehicle should collide');
+  assert.ok(frontHit.normalZ < -0.85, `front normal should follow vehicle yaw: ${frontHit.normalZ}`);
+
+  const sidePedestrian = {
+    x: 0.95,
+    z: 0,
+    vx: -1,
+    vz: 0,
+    mass: 78,
+    radius: 0.3,
+  };
+  const sideHit = resolveMovingAabbVsCircle(sidePedestrian, car, 0);
+  assert.ok(sideHit, 'pedestrian alongside rotated vehicle should collide');
+  assert.ok(sideHit.normalX > 0.85, `side normal should be perpendicular to vehicle forward: ${sideHit.normalX}`);
+});
