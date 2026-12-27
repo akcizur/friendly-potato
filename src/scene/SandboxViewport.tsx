@@ -1444,7 +1444,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     };
 
     const placeBuildingAt = (cell: GridCell) => {
-      const blocked = isCellOccupied(cell.x, cell.z, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES);
+      const blocked = isCellOccupied(cell.x, cell.z, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES, 11.2, buildItemRef.current);
       if (!blocked) {
         const newB: PlacedBuilding = {
           id: `b_${nextBuildingIdRef.current++}`,
@@ -1709,7 +1709,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         const additions: PlacedBuilding[] = [];
         const existing = placedBuildingsRef.current;
         for (const p of path) {
-          if (!isCellOccupied(p.x, p.z, [...existing, ...additions], STATIC_BUILD_OBSTACLES)) {
+          if (!isCellOccupied(p.x, p.z, [...existing, ...additions], STATIC_BUILD_OBSTACLES, 11.2, 'belt')) {
             additions.push({
               id: `b_${nextBuildingIdRef.current++}`,
               kind: 'belt',
@@ -2277,13 +2277,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         if (beltDragStart && buildItemRef.current === 'belt') {
           const endCell = snapToGrid(hoverWorldX, hoverWorldZ, 1);
           const path = computeManhattanBeltPath(beltDragStart, endCell, buildRotationRef.current);
-          const flags = path.map((p) => !isCellOccupied(p.x, p.z, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES));
+          const flags = path.map((p) => !isCellOccupied(p.x, p.z, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES, 11.2, 'belt'));
           factory.syncGhost('belt', gx, gz, buildRotationRef.current, true, false);
           factory.overlayGroup.visible = true;
           factory.overlayGroup.position.set(endCell.x, 0, endCell.z);
           factory.syncBeltPreview(path, flags, true);
         } else {
-          const valid = !isCellOccupied(gx, gz, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES);
+          const valid = !isCellOccupied(gx, gz, placedBuildingsRef.current, STATIC_BUILD_OBSTACLES, 11.2, buildItemRef.current);
           factory.syncGhost(buildItemRef.current, gx, gz, buildRotationRef.current, valid, true);
           factory.syncBeltPreview([], [], false);
         }
