@@ -282,7 +282,13 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
   );
   textures.push(vbMarkTexture);
   const vbMarkMat = tMat(
-    new THREE.MeshBasicMaterial({ map: vbMarkTexture, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({
+      map: vbMarkTexture,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
   );
 
   const carRim = { rimStrength: 0.26, rimPower: 2.8, heightFog: true };
