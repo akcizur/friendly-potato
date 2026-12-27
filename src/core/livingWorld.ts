@@ -1103,7 +1103,11 @@ export function stepLivingWorld(
         const car = world.cars[c];
         const rx = npc.x - car.x;
         const rz = npc.z - car.z;
-        if (Math.abs(rx) < car.length * 0.65 + 1.1 && Math.abs(rz) < 1.85) {
+        const trafficHalfWidth = (car.width ?? 1.62) * 0.5;
+        if (
+          Math.abs(rx) < car.length * 0.65 + 1.1 &&
+          Math.abs(rz) < trafficHalfWidth + (npc.radius ?? 0.29) + 0.65
+        ) {
           const escapeZ = rz >= 0 ? 1 : -1;
           pushZ += escapeZ * 2.2;
           speedScale = Math.min(speedScale, 0.72);
@@ -1382,7 +1386,11 @@ export function stepLivingWorld(
 
     // All 4 cars yield to player blocking directly in their lane ahead
     const aheadPlayer = (playerX - car.x) * car.dir;
-    if (aheadPlayer > 0.6 && aheadPlayer < car.length * 0.5 + 4.4 && Math.abs(playerZ - car.z) < 1.38) {
+    if (
+      aheadPlayer > 0.6 &&
+      aheadPlayer < car.length * 0.5 + 4.4 &&
+      Math.abs(playerZ - car.z) < (car.width ?? 1.62) * 0.5 + PLAYER_PHYSICS.radius + 0.3
+    ) {
       shouldBrake = true;
       if (aheadPlayer < car.length * 0.5 + 1.1) emergencyStop = true;
     }
@@ -1392,7 +1400,11 @@ export function stepLivingWorld(
       for (let n = 0; n < world.npcs.length; n++) {
         const npc = world.npcs[n];
         const aNpc = (npc.x - car.x) * car.dir;
-        if (aNpc > 0.5 && aNpc < car.length * 0.5 + 4.2 && Math.abs(npc.z - car.z) < 1.25) {
+        if (
+          aNpc > 0.5 &&
+          aNpc < car.length * 0.5 + 4.2 &&
+          Math.abs(npc.z - car.z) < (car.width ?? 1.62) * 0.5 + (npc.radius ?? 0.29) + 0.3
+        ) {
           shouldBrake = true;
           if (aNpc < car.length * 0.5 + 1.0) emergencyStop = true;
           break;
@@ -1403,7 +1415,11 @@ export function stepLivingWorld(
       for (let d = 0; d < world.dogs.length; d++) {
         const dog = world.dogs[d];
         const aDog = (dog.x - car.x) * car.dir;
-        if (aDog > 0.5 && aDog < car.length * 0.5 + 3.6 && Math.abs(dog.z - car.z) < 1.15) {
+        if (
+          aDog > 0.5 &&
+          aDog < car.length * 0.5 + 3.6 &&
+          Math.abs(dog.z - car.z) < (car.width ?? 1.62) * 0.5 + (dog.radius ?? 0.22) + 0.3
+        ) {
           shouldBrake = true;
           break;
         }
@@ -1497,6 +1513,7 @@ export function stepLivingWorld(
       vx: car.dir * car.speed,
       vz: 0,
       mass: car.mass ?? spec.mass,
+      yaw: car.dir === 1 ? 0 : Math.PI,
     };
     for (let n = 0; n < world.npcs.length; n++) {
       const npc = world.npcs[n];
