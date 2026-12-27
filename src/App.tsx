@@ -35,6 +35,7 @@ import {
   type SuitPreset,
 } from './core/inventory';
 import { eventBus } from './core/eventBus';
+import { normalizeCameraViewMode } from './core/cameraModes';
 import { ANIMATION_CLIPS } from './core/catalog';
 import { ENVIRONMENT_PRESETS, getEnvironmentPreset } from './core/environmentPresets';
 import {
@@ -338,9 +339,19 @@ export default function App() {
     loadVersioned(STORAGE_KEYS.A11Y, 1, DEFAULT_A11Y_SETTINGS)
   );
   const [onboardingOpen, setOnboardingOpen] = useState(false);
-  const [storyTakes, setStoryTakes] = useState<StoryTake[]>(() =>
-    loadVersioned(STORAGE_KEYS.STORY_TAKES, 1, DEFAULT_STORY_TAKES)
-  );
+  const [storyTakes, setStoryTakes] = useState<StoryTake[]>(() => {
+    const saved = loadVersioned(STORAGE_KEYS.STORY_TAKES, 1, DEFAULT_STORY_TAKES);
+    if (!Array.isArray(saved)) return DEFAULT_STORY_TAKES;
+    return saved.map((take) => ({
+      ...take,
+      steps: Array.isArray(take.steps)
+        ? take.steps.map((step) => ({
+            ...step,
+            cameraMode: normalizeCameraViewMode(step.cameraMode),
+          }))
+        : [],
+    }));
+  });
   const [activeTakeId, setActiveTakeId] = useState<string | null>(null);
   const takeTimersRef = useRef<number[]>([]);
   const [customClipOverrides, setCustomClipOverrides] = useState<CustomClipOverride[]>(loadClipOverrides);
@@ -707,7 +718,7 @@ export default function App() {
             setEnvPresetId(step.envPresetId);
             setTimeOfDay(p.defaultTimeOfDay);
           }
-          eventBus.emit('camera:change', { mode: step.cameraMode });
+          eventBus.emit('camera:change', { mode: normalizeCameraViewMode(step.cameraMode) });
           triggerClipPreview(simRef.current, step.clipId, configRef.current);
           setHud(buildHudSnapshot(simRef.current));
           if (step.dialogue.trim()) {
@@ -1437,11 +1448,6 @@ export default function App() {
         ['iso', 'Izometrická (ISO)'],
         ['third', 'Třetí osoba (3RD)'],
         ['first', 'První osoba (1ST)'],
-        ['orbit', 'Orbit kolem postavy'],
-        ['follow', 'Dynamické sledování'],
-        ['shoulder', 'Přes rameno'],
-        ['dolly', 'Filmový dolly nájezd'],
-        ['freefly', 'Volný průlet'],
       ] as const
     ).map(([mode, label]) => ({
       id: `cam-${mode}`,
