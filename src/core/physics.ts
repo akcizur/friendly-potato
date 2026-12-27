@@ -85,10 +85,10 @@ export const CAR_SPECS_BY_ID: Record<
   number,
   { mass: number; width: number; height: number; wheelRadius: number; maxBrakeMu: number }
 > = {
-  0: { mass: 980, width: 1.62, height: 1.40, wheelRadius: 0.30, maxBrakeMu: 0.78 }, // Škoda 120
-  1: { mass: 890, width: 1.62, height: 1.42, wheelRadius: 0.30, maxBrakeMu: 0.80 }, // Favorit
-  2: { mass: 1040, width: 1.62, height: 1.44, wheelRadius: 0.31, maxBrakeMu: 0.76 }, // Lada
-  3: { mass: 1220, width: 1.66, height: 1.46, wheelRadius: 0.31, maxBrakeMu: 0.75 }, // Kombi
+  0: { mass: 885, width: 1.61, height: 1.40, wheelRadius: 0.29, maxBrakeMu: 0.75 }, // Škoda 105 L
+  1: { mass: 900, width: 1.62, height: 1.43, wheelRadius: 0.29, maxBrakeMu: 0.80 }, // Škoda Favorit
+  2: { mass: 930, width: 1.61, height: 1.40, wheelRadius: 0.29, maxBrakeMu: 0.75 }, // Škoda 120 L · VB
+  3: { mass: 10800, width: 2.50, height: 3.25, wheelRadius: 0.46, maxBrakeMu: 0.62 }, // Tatra 815 S1
 };
 
 export const LEASH_MAX_LENGTH = 1.65; // m
