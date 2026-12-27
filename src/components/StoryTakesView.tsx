@@ -27,11 +27,6 @@ const CAMERA_MODES: Array<{ id: CameraViewMode; label: string }> = [
   { id: 'iso', label: 'ISO' },
   { id: 'third', label: '3RD' },
   { id: 'first', label: '1ST' },
-  { id: 'orbit', label: 'Orbit' },
-  { id: 'follow', label: 'Follow' },
-  { id: 'shoulder', label: 'Rameno' },
-  { id: 'dolly', label: 'Dolly' },
-  { id: 'freefly', label: 'Free-Fly' },
 ];
 
 export const StoryTakesView: React.FC<StoryTakesViewProps> = ({
@@ -63,7 +58,7 @@ export const StoryTakesView: React.FC<StoryTakesViewProps> = ({
           id: `st_${Date.now().toString(36)}`,
           label: 'Nový krok',
           clipId: 'walk_fwd',
-          cameraMode: 'shoulder',
+          cameraMode: 'third',
           envPresetId: 'golden_hour',
           speaker: 'Vypravěč',
           dialogue: 'Nový záběr připraven k přehrání.',
@@ -102,7 +97,7 @@ export const StoryTakesView: React.FC<StoryTakesViewProps> = ({
                   id: `st_${Date.now().toString(36)}_${t.steps.length}`,
                   label: `Krok ${t.steps.length + 1}`,
                   clipId: 'run_fwd',
-                  cameraMode: 'follow',
+                  cameraMode: 'third',
                   speaker: 'Režie',
                   dialogue: 'Další pohybový záběr.',
                   durationSec: 3.5,
