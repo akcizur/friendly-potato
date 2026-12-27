@@ -278,15 +278,7 @@ export const GAIT_LABELS_CS: Record<GaitPhase, string> = {
   stop: 'Zastavení',
 };
 
-export type CameraViewMode =
-  | 'iso'
-  | 'third'
-  | 'first'
-  | 'orbit'
-  | 'follow'
-  | 'shoulder'
-  | 'dolly'
-  | 'freefly';
+export type CameraViewMode = 'iso' | 'third' | 'first';
 
 export type EnvironmentPresetId =
   | 'golden_hour'
@@ -369,6 +361,7 @@ export interface PostEffectSettings {
   vignette: boolean;
   grain: boolean;
   dof: boolean;
+  dofStrength: number; // 0..1 tilt-shift miniature effect strength
   motionBlur: boolean;
   tonemap: TonemapMode;
   exposure: number; // multiplier 0.6..1.5
@@ -381,6 +374,7 @@ export const DEFAULT_POST_EFFECTS: PostEffectSettings = {
   vignette: true,
   grain: true,
   dof: true,
+  dofStrength: 0.78,
   motionBlur: true,
   tonemap: 'aces',
   exposure: 1.0,
