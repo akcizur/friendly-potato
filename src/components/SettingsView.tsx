@@ -496,7 +496,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 [
                   ['bloom', 'Bloom'],
                   ['ssao', 'SSAO'],
-                  ['dof', 'Depth of Field'],
+                  ['dof', 'Tilt-shift / Miniatura'],
                   ['motionBlur', 'Sprint blur'],
                   ['chromaticAberration', 'Chrom. aberace'],
                   ['vignette', 'Vinětace'],
@@ -514,6 +514,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
               ))}
             </div>
+            {postEffects.dof && (
+              <label className="flex flex-col gap-1.5 border-t border-[#ebe4d6]/14 pt-3">
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#a69f92]">Síla miniaturizačního zaostření</span>
+                  <span className="tabular-nums text-[#fcf9f2]">
+                    {Math.round(postEffects.dofStrength * 100)} %
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={1}
+                  step={0.05}
+                  value={postEffects.dofStrength}
+                  onChange={(e) => onUpdatePostEffects({ dofStrength: parseFloat(e.target.value) })}
+                  className="studio-slider"
+                  aria-label="Síla tilt-shift efektu"
+                />
+                <span className="text-[10px] leading-relaxed text-[#8e877a]">
+                  Úzká ostrá rovina a plynulé rozostření popředí i pozadí. Aktivuje se pouze v ISO pohledu.
+                </span>
+              </label>
+            )}
           </div>
         </section>
       </div>
