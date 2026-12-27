@@ -385,3 +385,89 @@ export function resolveOrientedBoxVsAabb(
 
   return { overlap: minOverlap, normalX, normalZ, impactSpeed };
 }
+
+
+/**
+ * Mass-weighted collision between two rotated rectangular vehicle footprints.
+ * Uses SAT on both bodies' local axes, then applies positional correction and
+ * a normal impulse while preserving tangential velocity for natural side slides.
+ */
+export function resolveOrientedBoxImpulse(
+  a: MovingBox2D,
+  b: MovingBox2D,
+  restitution = 0.12
+): { overlap: number; normalX: number; normalZ: number; impactSpeed: number } | null {
+  if (
+    !Number.isFinite(a.x) || !Number.isFinite(a.z) ||
+    !Number.isFinite(b.x) || !Number.isFinite(b.z)
+  ) return null;
+
+  const halfLenA = Math.max(0, a.halfLen);
+  const halfWidthA = Math.max(0, a.halfWidth);
+  const halfLenB = Math.max(0, b.halfLen);
+  const halfWidthB = Math.max(0, b.halfWidth);
+  if (!halfLenA || !halfWidthA || !halfLenB || !halfWidthB) return null;
+
+  const yawA = Number.isFinite(a.yaw) ? (a.yaw as number) : 0;
+  const yawB = Number.isFinite(b.yaw) ? (b.yaw as number) : 0;
+  const fA = { x: Math.cos(yawA), z: -Math.sin(yawA) };
+  const rA = { x: Math.sin(yawA), z: Math.cos(yawA) };
+  const fB = { x: Math.cos(yawB), z: -Math.sin(yawB) };
+  const rB = { x: Math.sin(yawB), z: Math.cos(yawB) };
+  const axes = [fA, rA, fB, rB];
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+
+  let minOverlap = Infinity;
+  let normalX = 0;
+  let normalZ = 0;
+  for (const axis of axes) {
+    const dist = dx * axis.x + dz * axis.z;
+    const radiusA =
+      halfLenA * Math.abs(fA.x * axis.x + fA.z * axis.z) +
+      halfWidthA * Math.abs(rA.x * axis.x + rA.z * axis.z);
+    const radiusB =
+      halfLenB * Math.abs(fB.x * axis.x + fB.z * axis.z) +
+      halfWidthB * Math.abs(rB.x * axis.x + rB.z * axis.z);
+    const overlap = radiusA + radiusB - Math.abs(dist);
+    if (overlap <= 0) return null;
+    if (overlap < minOverlap) {
+      minOverlap = overlap;
+      let sign = Math.sign(dist);
+      if (sign === 0) {
+        const relativeVelocity = (b.vx - a.vx) * axis.x + (b.vz - a.vz) * axis.z;
+        sign = relativeVelocity > 0 ? -1 : 1;
+      }
+      normalX = axis.x * sign;
+      normalZ = axis.z * sign;
+    }
+  }
+
+  if (!Number.isFinite(minOverlap)) return null;
+  const invA = a.mass > 0 && Number.isFinite(a.mass) ? 1 / a.mass : 0;
+  const invB = b.mass > 0 && Number.isFinite(b.mass) ? 1 / b.mass : 0;
+  const invSum = invA + invB;
+  if (invSum <= 0) return null;
+
+  const correction = Math.max(0, minOverlap - 0.012) * 0.84;
+  const shareA = invA / invSum;
+  const shareB = invB / invSum;
+  a.x -= normalX * correction * shareA;
+  a.z -= normalZ * correction * shareA;
+  b.x += normalX * correction * shareB;
+  b.z += normalZ * correction * shareB;
+
+  const relativeNormalSpeed =
+    (b.vx - a.vx) * normalX + (b.vz - a.vz) * normalZ;
+  let impactSpeed = 0;
+  if (relativeNormalSpeed < 0) {
+    impactSpeed = -relativeNormalSpeed;
+    const impulse = (-(1 + Math.max(0, restitution)) * relativeNormalSpeed) / invSum;
+    a.vx -= impulse * normalX * invA;
+    a.vz -= impulse * normalZ * invA;
+    b.vx += impulse * normalX * invB;
+    b.vz += impulse * normalZ * invB;
+  }
+
+  return { overlap: minOverlap, normalX, normalZ, impactSpeed };
+}
