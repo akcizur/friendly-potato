@@ -2,10 +2,16 @@ import * as THREE from 'three';
 
 /**
  * Small indexed-colour bitmap material helpers for crisp retro props, labels and
- * signage. Draw at native canvas resolution; nearest magnification preserves
- * hard pixels while mipmapped minification avoids distant texture shimmer.
+ * signage. Pixel mode uses nearest magnification and mipmaps for stable distant
+ * sampling; smooth mode is reserved for painted/photo-like canvas textures.
  */
-export type BitmapPaletteId = 'czechoslovak-80s' | 'newspaper' | 'vb-police';
+export type BitmapPaletteId =
+  | 'czechoslovak-80s'
+  | 'newspaper'
+  | 'vb-police'
+  | 'tatra-industrial'
+  | 'favorit-80s'
+  | 'crt-monitor';
 
 export interface BitmapPalette {
   ink: string;
@@ -49,12 +55,53 @@ export const BITMAP_PALETTES: Readonly<Record<BitmapPaletteId, BitmapPalette>> =
     warning: '#e5c34a',
     highlight: '#fff8e6',
   },
+  'tatra-industrial': {
+    ink: '#1d2225',
+    shadow: '#454a48',
+    mid: '#74766d',
+    light: '#a9a89a',
+    paper: '#d8d0b9',
+    accent: '#a95b2e',
+    warning: '#c58a38',
+    highlight: '#eee8d7',
+  },
+  'favorit-80s': {
+    ink: '#161d24',
+    shadow: '#36424c',
+    mid: '#657784',
+    light: '#b8c2c7',
+    paper: '#e7e2d4',
+    accent: '#315f91',
+    warning: '#c18b3b',
+    highlight: '#faf6e9',
+  },
+  'crt-monitor': {
+    ink: '#07120c',
+    shadow: '#183622',
+    mid: '#347747',
+    light: '#78b96a',
+    paper: '#b9d6a1',
+    accent: '#d0e7a4',
+    warning: '#d49a48',
+    highlight: '#e4f6c3',
+  },
 };
+
+export type BitmapFilterMode = 'pixel' | 'smooth';
 
 export interface BitmapTextureOptions {
   width?: number;
   height?: number;
   wrap?: THREE.Wrapping;
+  filter?: BitmapFilterMode;
+  mipmaps?: boolean;
+  anisotropy?: number;
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+export function isValidBitmapPalette(palette: BitmapPalette): boolean {
+  return Object.values(palette).every((value) => HEX_COLOR.test(value));
 }
 
 export function createBitmapPaletteTexture(
@@ -70,19 +117,33 @@ export function createBitmapPaletteTexture(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context is unavailable for bitmap texture generation.');
 
+  const palette = BITMAP_PALETTES[paletteId];
+  if (!palette || !isValidBitmapPalette(palette)) {
+    throw new Error(`Invalid bitmap palette: ${paletteId}`);
+  }
+
   ctx.imageSmoothingEnabled = false;
-  draw(ctx, BITMAP_PALETTES[paletteId]);
+  draw(ctx, palette);
 
   const texture = new THREE.CanvasTexture(canvas);
+  const filter = options.filter ?? 'pixel';
+  const mipmaps = options.mipmaps ?? true;
   texture.wrapS = options.wrap ?? THREE.ClampToEdgeWrapping;
   texture.wrapT = options.wrap ?? THREE.ClampToEdgeWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.NearestMipmapLinearFilter;
-  texture.magFilter = THREE.NearestFilter;
-  texture.anisotropy = 1;
+  texture.generateMipmaps = mipmaps;
+  texture.minFilter = mipmaps
+    ? filter === 'pixel'
+      ? THREE.NearestMipmapLinearFilter
+      : THREE.LinearMipmapLinearFilter
+    : filter === 'pixel'
+      ? THREE.NearestFilter
+      : THREE.LinearFilter;
+  texture.magFilter = filter === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
+  texture.anisotropy = filter === 'pixel' ? 1 : Math.max(1, Math.floor(options.anisotropy ?? 4));
   texture.needsUpdate = true;
   texture.userData.bitmapPalette = paletteId;
+  texture.userData.bitmapFilter = filter;
   return texture;
 }
 
