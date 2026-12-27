@@ -230,6 +230,8 @@ export const WORLD_PROP_BOXES: readonly BuildingObstacle[] = [
   { xMin: -22.36, xMax: -18.44, zMin: -11.51, zMax: -10.39, topY: 1.48, standable: false },
   // Utility cabinet (12.2, -2.75)
   { xMin: 11.72, xMax: 12.68, zMin: -3.02, zMax: -2.48, topY: 1.2, standable: true, surfaceLabel: 'Rozvaděč' },
+  // Newspaper kiosk at the north-west promenade (matched to livingWorldMeshes.ts).
+  { xMin: -21.52, xMax: -20.48, zMin: -0.62, zMax: 0.12, topY: 1.68, standable: false },
   // 6 concrete flower planters (base 0.08 + height 0.50 = 0.58 m top, standable)
   { xMin: -3.95, xMax: -2.35, zMin: -3.4, zMax: -2.6, topY: 0.58, standable: true, surfaceLabel: 'Květináč' },
   { xMin: 3.3, xMax: 4.9, zMin: -3.4, zMax: -2.6, topY: 0.58, standable: true, surfaceLabel: 'Květináč' },
