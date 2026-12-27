@@ -694,22 +694,6 @@ function resolveCarAabbPush(
   halfLen: number,
   halfWidth: number
 ): { collided: boolean; impactSpeed: number } {
-  const hit = resolveOrientedBoxVsAabb(
-    {
-      x: v.x,
-      z: v.z,
-      vx: v.vx,
-      vz: v.vz,
-      mass: 1000,
-      halfLen,
-      halfWidth,
-      yaw: v.yaw,
-    },
-    { xMin: minX, xMax: maxX, zMin: minZ, zMax: maxZ }
-  );
-  if (!hit) return { collided: false, impactSpeed: 0 };
-  v.x = hit.normalX === 0 ? v.x : v.x;
-  // The collision helper updates its temporary body, so copy its resolved pose and velocity.
   const body = {
     x: v.x,
     z: v.z,
@@ -720,18 +704,19 @@ function resolveCarAabbPush(
     halfWidth,
     yaw: v.yaw,
   };
-  const resolved = resolveOrientedBoxVsAabb(body, {
+  const hit = resolveOrientedBoxVsAabb(body, {
     xMin: minX,
     xMax: maxX,
     zMin: minZ,
     zMax: maxZ,
   });
-  if (resolved) {
-    v.x = body.x;
-    v.z = body.z;
-    v.vx = body.vx;
-    v.vz = body.vz;
-  }
+  if (!hit) return { collided: false, impactSpeed: 0 };
+
+  // Resolve once, then copy the corrected pose and normal velocity back to the car.
+  v.x = body.x;
+  v.z = body.z;
+  v.vx = body.vx;
+  v.vz = body.vz;
   return { collided: true, impactSpeed: hit.impactSpeed };
 }
 
