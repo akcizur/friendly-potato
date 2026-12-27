@@ -10,6 +10,7 @@ import {
   resolveCircleImpulse,
   resolveMovingAabbVsCircle,
   resolveOrientedBoxVsAabb,
+  resolveOrientedBoxImpulse,
 } from './physics';
 import {
   createInitialState,
@@ -244,4 +245,59 @@ test('rotated vehicle footprint does not collide when its long axis points away'
   // narrow side is aligned to X, so the 2.1m longitudinal extent cannot reach it.
   const farSide = { xMin: 2.4, xMax: 2.8, zMin: -0.4, zMax: 0.4 };
   assert.equal(resolveOrientedBoxVsAabb(car, farSide), null);
+});
+
+
+test('OBB vehicle collision separates rotated footprints and respects vehicle mass', () => {
+  const passenger = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 3,
+    mass: 900,
+    halfLen: 2.1,
+    halfWidth: 0.8,
+    yaw: 0,
+  };
+  const heavyTruck = {
+    x: 1.0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    mass: 10800,
+    halfLen: 4.05,
+    halfWidth: 1.25,
+    yaw: 0,
+  };
+
+  const hit = resolveOrientedBoxImpulse(passenger, heavyTruck, 0.1);
+  assert.ok(hit, 'overlapping passenger car and truck should collide');
+  assert.ok(Math.abs(passenger.z - heavyTruck.z) > 1.58, 'both footprints should be separated');
+  assert.ok(Math.abs(passenger.z) > Math.abs(heavyTruck.z) * 5, 'lighter passenger car should move farther');
+  assert.ok(passenger.vz < 0.2, 'inward velocity of lighter car should be removed');
+  assert.ok(heavyTruck.vz > 0, 'heavy truck should receive only a small opposite impulse');
+});
+
+test('OBB vehicle collision rejects separated boxes after rotation', () => {
+  const a = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    mass: 900,
+    halfLen: 2.1,
+    halfWidth: 0.8,
+    yaw: Math.PI / 2,
+  };
+  const b = {
+    x: 2.9,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    mass: 900,
+    halfLen: 2.1,
+    halfWidth: 0.8,
+    yaw: Math.PI / 2,
+  };
+  assert.equal(resolveOrientedBoxImpulse(a, b), null);
 });
