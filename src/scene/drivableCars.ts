@@ -26,6 +26,7 @@ interface DrivableCarVisual {
   boostFlameR: THREE.Mesh;
   beaconRing: THREE.Mesh;
   beaconMat: THREE.MeshBasicMaterial;
+  roofBeaconMaterials: THREE.MeshStandardMaterial[];
   lastSkidPos: THREE.Vector3;
 }
 
@@ -263,6 +264,26 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
     materials.push(m);
     return m;
   };
+
+  const vbMarkTexture = createBitmapPaletteTexture(
+    'vb-police',
+    (ctx, p) => {
+      ctx.fillStyle = p.warning;
+      ctx.fillRect(0, 0, 64, 32);
+      ctx.fillStyle = p.ink;
+      ctx.fillRect(1, 1, 62, 30);
+      ctx.fillStyle = p.warning;
+      ctx.fillRect(3, 3, 58, 26);
+      ctx.fillStyle = p.ink;
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText('VB', 12, 24);
+    },
+    { width: 64, height: 32 }
+  );
+  textures.push(vbMarkTexture);
+  const vbMarkMat = tMat(
+    new THREE.MeshBasicMaterial({ map: vbMarkTexture, side: THREE.DoubleSide })
+  );
 
   const carRim = { rimStrength: 0.26, rimPower: 2.8, heightFog: true };
   const lp = (params: THREE.MeshStandardMaterialParameters) =>
