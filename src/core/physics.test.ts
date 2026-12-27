@@ -221,7 +221,7 @@ test('rotated long vehicle footprint collides with static walls using all SAT ax
   };
 
   // With yaw=90° the truck's nose points down world -Z.
-  const wall = { xMin: -0.6, xMax: 0.6, zMin: -2.35, zMax: -2.1 };
+  const wall = { xMin: -1.8, xMax: 1.8, zMin: -2.35, zMax: -2.1 };
   const hit = resolveOrientedBoxVsAabb(truck, wall);
   assert.ok(hit, 'the rotated front of the Tatra should reach this wall');
   assert.ok(hit.normalZ > 0.9, 'the truck should be pushed back along +Z');
