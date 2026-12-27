@@ -299,3 +299,89 @@ export function resolveMovingAabbVsCircle(
     penZ: penetration,
   };
 }
+
+
+export interface StaticAabb2D {
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+}
+
+/**
+ * Separates a rotated vehicle OBB from a static world AABB using the four SAT
+ * axes (world X/Z plus the vehicle's forward/right axes). This keeps long
+ * vehicles such as a Tatra from passing through a wall just because their
+ * centre point is still outside its box.
+ */
+export function resolveOrientedBoxVsAabb(
+  body: MovingBox2D,
+  obstacle: StaticAabb2D,
+  slop = 0.012
+): { overlap: number; normalX: number; normalZ: number; impactSpeed: number } | null {
+  const halfLen = Math.max(0, body.halfLen);
+  const halfWidth = Math.max(0, body.halfWidth);
+  if (halfLen <= 0 || halfWidth <= 0) return null;
+
+  const yaw = Number.isFinite(body.yaw) ? (body.yaw as number) : 0;
+  const forwardX = Math.cos(yaw);
+  const forwardZ = -Math.sin(yaw);
+  const rightX = Math.sin(yaw);
+  const rightZ = Math.cos(yaw);
+
+  const obstacleX = (obstacle.xMin + obstacle.xMax) * 0.5;
+  const obstacleZ = (obstacle.zMin + obstacle.zMax) * 0.5;
+  const obstacleHalfX = Math.max(0, (obstacle.xMax - obstacle.xMin) * 0.5);
+  const obstacleHalfZ = Math.max(0, (obstacle.zMax - obstacle.zMin) * 0.5);
+  const centerX = body.x - obstacleX;
+  const centerZ = body.z - obstacleZ;
+
+  const axes = [
+    { x: 1, z: 0 },
+    { x: 0, z: 1 },
+    { x: forwardX, z: forwardZ },
+    { x: rightX, z: rightZ },
+  ];
+
+  let minOverlap = Infinity;
+  let normalX = 0;
+  let normalZ = 0;
+
+  for (const axis of axes) {
+    const distance = centerX * axis.x + centerZ * axis.z;
+    const vehicleRadius =
+      halfLen * Math.abs(forwardX * axis.x + forwardZ * axis.z) +
+      halfWidth * Math.abs(rightX * axis.x + rightZ * axis.z);
+    const obstacleRadius =
+      obstacleHalfX * Math.abs(axis.x) + obstacleHalfZ * Math.abs(axis.z);
+    const overlap = vehicleRadius + obstacleRadius - Math.abs(distance);
+    if (overlap <= 0) return null;
+
+    if (overlap < minOverlap) {
+      minOverlap = overlap;
+      let sign = Math.sign(distance);
+      if (sign === 0) {
+        const velocityOnAxis = body.vx * axis.x + body.vz * axis.z;
+        sign = velocityOnAxis > 0 ? -1 : velocityOnAxis < 0 ? 1 : 1;
+      }
+      normalX = axis.x * sign;
+      normalZ = axis.z * sign;
+    }
+  }
+
+  if (!Number.isFinite(minOverlap)) return null;
+
+  const correction = minOverlap + Math.max(0, slop);
+  body.x += normalX * correction;
+  body.z += normalZ * correction;
+
+  const velocityIntoObstacle = body.vx * normalX + body.vz * normalZ;
+  const impactSpeed = velocityIntoObstacle < 0 ? -velocityIntoObstacle : 0;
+  if (velocityIntoObstacle < 0) {
+    // Remove only the inward normal component. Preserve tangential motion.
+    body.vx -= velocityIntoObstacle * normalX * 1.08;
+    body.vz -= velocityIntoObstacle * normalZ * 1.08;
+  }
+
+  return { overlap: minOverlap, normalX, normalZ, impactSpeed };
+}
