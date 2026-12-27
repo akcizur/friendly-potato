@@ -713,8 +713,12 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       paperGroup.rotation.set(-0.16, 0, -0.12);
       const foldedSheet = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.245, 0.325, 0.022)), newspaperPaperMat);
       paperGroup.add(foldedSheet);
-      const cover = new THREE.Mesh(tGeo(new THREE.PlaneGeometry(0.225, 0.305)), newspaperMat);
-      cover.position.set(0, 0, 0.012);
+      const paperCoverMat = tMat(newspaperMat.clone());
+      paperCoverMat.polygonOffset = true;
+      paperCoverMat.polygonOffsetFactor = -1;
+      paperCoverMat.polygonOffsetUnits = -1;
+      const cover = new THREE.Mesh(tGeo(new THREE.PlaneGeometry(0.225, 0.305)), paperCoverMat);
+      cover.position.set(0, 0, 0.018);
       paperGroup.add(cover);
       armR.handAnchor.add(paperGroup);
     } else if (npc.role === 'Student') {
@@ -895,11 +899,17 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
   kioskHeader.castShadow = true;
   newsKiosk.add(kioskHeader);
 
+  // Keep the printed sign just clear of the header face; a tiny gap plus polygon
+  // offset avoids depth-buffer flicker when the ISO camera moves across the kiosk.
+  const kioskSignMat = tMat(newspaperMat.clone());
+  kioskSignMat.polygonOffset = true;
+  kioskSignMat.polygonOffsetFactor = -1;
+  kioskSignMat.polygonOffsetUnits = -1;
   const kioskSign = new THREE.Mesh(
     tGeo(new THREE.PlaneGeometry(0.78, 0.17)),
-    newspaperMat
+    kioskSignMat
   );
-  kioskSign.position.set(0, 1.43, 0.346);
+  kioskSign.position.set(0, 1.43, 0.358);
   newsKiosk.add(kioskSign);
 
   // Visible stacks along the front counter; all pieces sit above the counter plane.
@@ -1238,6 +1248,39 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       cabRoof.position.set(2.34, 2.54, 0);
       bodyGroup.add(cabRoof);
 
+      // Period Tatra cab details: pressed door seams, grab handles, steps and dump-bed ribs.
+      for (const side of [-1, 1] as const) {
+        const doorSeam = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.022, 0.86, 0.018)),
+          truckDarkMat
+        );
+        doorSeam.position.set(2.55, 1.60, side * (hw * 0.92 + 0.012));
+        bodyGroup.add(doorSeam);
+
+        const handle = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.15, 0.028, 0.026)),
+          rimMat
+        );
+        handle.position.set(2.77, 1.74, side * (hw * 0.92 + 0.023));
+        bodyGroup.add(handle);
+
+        const step = new THREE.Mesh(
+          tGeo(makeChamferBox(0.92, 0.10, 0.25, 0.012)),
+          truckDarkMat
+        );
+        step.position.set(2.30, 0.67, side * (hw * 0.76));
+        bodyGroup.add(step);
+
+        for (let rib = 0; rib < 4; rib++) {
+          const support = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.065, 0.94, 0.12)),
+            truckDarkMat
+          );
+          support.position.set(-3.05 + rib * 0.88, 1.57, side * (hw - 0.08));
+          bodyGroup.add(support);
+        }
+      }
+
       // Vertical spare wheel behind the cab.
       const spare = new THREE.Mesh(trafficTruckWheelGeo, tireMat);
       spare.position.set(0.58, 1.48, 0);
@@ -1358,12 +1401,50 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         mirror.position.set(gh.frontBotX - 0.22, 0.90, side * (width * 0.5 + 0.08));
         bodyGroup.add(mirror);
 
+        // Door gaps and stamped handles give both period Škoda shells a less toy-like read.
+        for (const doorX of isFavorit ? [0.34, -0.66] : [0.25]) {
+          const seam = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.018, 0.40, 0.014)),
+            archMat
+          );
+          seam.position.set(doorX, 0.67, side * (width * 0.5 + 0.011));
+          bodyGroup.add(seam);
+
+          const handle = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.12, 0.026, 0.018)),
+            rimMat
+          );
+          handle.position.set(doorX + 0.13, 0.80, side * (width * 0.5 + 0.019));
+          bodyGroup.add(handle);
+        }
+
         const tailLamp = new THREE.Mesh(
           tGeo(new THREE.BoxGeometry(0.10, 0.17, 0.22)),
           brakeLightMat
         );
         tailLamp.position.set(-hl - 0.04, 0.58, side * (width * 0.5 - 0.24));
         bodyGroup.add(tailLamp);
+      }
+
+      // Rear-engine cooling slots on the 105/120 family, above the bumper and between tail lamps.
+      if (!isFavorit) {
+        for (let slot = 0; slot < 5; slot++) {
+          const vent = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.026, 0.014, width * 0.34)),
+            grilleMat
+          );
+          vent.position.set(-hl - 0.018, 0.57 + slot * 0.034, 0);
+          bodyGroup.add(vent);
+        }
+      } else {
+        // The Favorit hatch receives a rear-window wiper rather than the 105's engine vents.
+        const rearWiper = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.035, 0.018, 0.58)),
+          archMat
+        );
+        rearWiper.position.set(-hl * 0.80 - 0.045, 1.12, 0);
+        rearWiper.rotation.y = Math.PI / 2;
+        bodyGroup.add(rearWiper);
       }
 
       const grille = new THREE.Mesh(
