@@ -70,11 +70,6 @@ const VIEW_SHORT: Record<CameraViewMode, string> = {
   iso: 'ISO',
   third: '3RD',
   first: 'KOKPIT',
-  orbit: 'ORBIT',
-  follow: 'CHASE',
-  shoulder: 'BOK',
-  dolly: 'CINE',
-  freefly: 'FLY',
 };
 
 export const VehicleHud: React.FC<VehicleHudProps> = ({
