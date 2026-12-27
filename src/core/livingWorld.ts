@@ -1235,47 +1235,56 @@ export function stepLivingWorld(
     npc.y = getBaseGroundHeight(npc.x, npc.z).height;
   }
 
-  // Mass- & size-weighted NPC <-> NPC solid collision impulse, then re-clamp against world walls/props
-  for (let i = 0; i < world.npcs.length; i++) {
-    for (let j = i + 1; j < world.npcs.length; j++) {
-      const a = world.npcs[i];
-      const b = world.npcs[j];
-      const bA = {
-        x: a.x,
-        z: a.z,
-        vx: a.vx ?? 0,
-        vz: a.vz ?? 0,
-        mass: a.mass ?? 75,
-        radius: a.radius ?? 0.29,
-      };
-      const bB = {
-        x: b.x,
-        z: b.z,
-        vx: b.vx ?? 0,
-        vz: b.vz ?? 0,
-        mass: b.mass ?? 75,
-        radius: b.radius ?? 0.29,
-      };
-      const hit = resolveCircleImpulse(bA, bB, 0.12);
-      if (hit) {
-        a.x = bA.x;
-        a.z = bA.z;
-        a.vx = bA.vx;
-        a.vz = bA.vz;
-        b.x = bB.x;
-        b.z = bB.z;
-        b.vx = bB.vx;
-        b.vz = bB.vz;
+  // Iterative mass- & size-weighted NPC separation. A single pairwise pass is
+  // insufficient in a crowd: resolving A/B can push B back into C (and vice versa).
+  // Alternate crowd separation with static-prop clamping so nobody is left embedded
+  // in another NPC or pushed through a bench/wall while the group settles.
+  const crowdIterations = 4;
+  for (let pass = 0; pass < crowdIterations; pass++) {
+    for (let i = 0; i < world.npcs.length; i++) {
+      for (let j = i + 1; j < world.npcs.length; j++) {
+        const a = world.npcs[i];
+        const b = world.npcs[j];
+        const bA = {
+          x: a.x,
+          z: a.z,
+          vx: a.vx ?? 0,
+          vz: a.vz ?? 0,
+          mass: a.mass ?? 75,
+          radius: a.radius ?? 0.29,
+        };
+        const bB = {
+          x: b.x,
+          z: b.z,
+          vx: b.vx ?? 0,
+          vz: b.vz ?? 0,
+          mass: b.mass ?? 75,
+          radius: b.radius ?? 0.29,
+        };
+        const hit = resolveCircleImpulse(bA, bB, 0.08);
+        if (hit) {
+          a.x = bA.x;
+          a.z = bA.z;
+          a.vx = bA.vx;
+          a.vz = bA.vz;
+          b.x = bB.x;
+          b.z = bB.z;
+          b.vx = bB.vx;
+          b.vz = bB.vz;
+        }
       }
     }
-  }
-  for (let i = 0; i < world.npcs.length; i++) {
-    const npc = world.npcs[i];
-    const r = npc.radius ?? 0.29;
-    const solved = resolveWorldObstacles(npc.x, npc.z, npc.x, npc.z, r, { includeCrate: true });
-    npc.x = solved.x;
-    npc.z = solved.z;
-    npc.y = getBaseGroundHeight(npc.x, npc.z).height;
+
+    // Re-clamp each pass, not just at the end: static geometry must win over
+    // crowd separation, and the next pass will then resolve any new contacts.
+    for (let i = 0; i < world.npcs.length; i++) {
+      const npc = world.npcs[i];
+      const r = npc.radius ?? 0.29;
+      const solved = resolveWorldObstacles(npc.x, npc.z, npc.x, npc.z, r, { includeCrate: true });
+      npc.x = solved.x;
+      npc.z = solved.z;
+      npc.y = getBaseGroundHeight(npc.x, npc.z).height;
+    }
   }
 
   // --- 2. Step 2 leashed dogs with mass-weighted elastic leash constraint & collisions ---
