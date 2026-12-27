@@ -193,6 +193,53 @@ test('static overlapping utility cabinet and planter resolve as one obstacle clu
   }
 });
 
+test('crowded stationary NPCs are separated instead of remaining stacked', () => {
+  const world = createInitialLivingWorld();
+  const crowd = world.npcs.slice(0, 3);
+
+  // Force a worst-case spawn overlap at a clear edge of the public square.
+  for (const npc of crowd) {
+    npc.x = 19.2;
+    npc.z = 16.8;
+    npc.vx = 0;
+    npc.vz = 0;
+    npc.speed = 0;
+    npc.pauseTimer = 30;
+    npc.waitTimer = 30;
+    npc.waypoints = [{
+      x: 19.2,
+      z: 16.8,
+      waitSec: 30,
+      activity: 'rest',
+      label: 'Testovací klid',
+    }];
+    npc.waypointIdx = 0;
+  }
+
+  for (let frame = 0; frame < 8; frame++) {
+    stepLivingWorld(world, -20, -18, 0.025);
+  }
+
+  for (let i = 0; i < crowd.length; i++) {
+    for (let j = i + 1; j < crowd.length; j++) {
+      const a = crowd[i];
+      const b = crowd[j];
+      const required = (a.radius ?? 0.29) + (b.radius ?? 0.29);
+      const actual = Math.hypot(a.x - b.x, a.z - b.z);
+      assert.ok(
+        actual >= required - 0.035,
+        `NPCs ${a.id} and ${b.id} are still stacked: ${actual.toFixed(3)}m / ${required.toFixed(3)}m`
+      );
+    }
+  }
+
+  for (const npc of crowd) {
+    assert.ok(Number.isFinite(npc.x) && Number.isFinite(npc.z));
+    assert.ok(npc.x >= -22.7 && npc.x <= 22.7);
+    assert.ok(npc.z >= -18.7 && npc.z <= 18.7);
+  }
+});
+
 test('newspaper seller remains at his kiosk and keeps a dedicated sales routine', () => {
   const world = createInitialLivingWorld();
   const seller = world.npcs.find((npc) => npc.id === 10);
