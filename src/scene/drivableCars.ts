@@ -760,7 +760,7 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         for (let slot = 0; slot < 5; slot++) {
           const vent = new THREE.Mesh(
             tGeo(new THREE.BoxGeometry(0.022, 0.014, spec.width * 0.34)),
-            grilleMat
+            trimMat
           );
           vent.position.set(-hl + 0.035, 0.57 + slot * 0.034, 0);
           bodyGroup.add(vent);
