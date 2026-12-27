@@ -11,13 +11,21 @@ import {
   stepVehicleSystem,
 } from './vehicleSystem';
 
-test('vehicle system spawns 3 drivable cars with distinct drivetrains and finds nearest vehicle', () => {
+test('vehicle system spawns period Škoda cars, VB service vehicle and Tatra 815', () => {
   const sys = createVehicleSystem();
-  assert.equal(VEHICLE_SPECS.length, 3);
+  assert.equal(VEHICLE_SPECS.length, 4);
   const skoda = sys.vehicles.skoda_rs;
   const near = findNearestDrivableVehicle(sys, skoda.x + 1.2, skoda.z, 4.0);
   assert.ok(near, 'expected to find Škoda 130 RS nearby');
   assert.equal(near.spec.id, 'skoda_rs');
+  assert.equal(near.spec.name, 'Škoda 105 L');
+  assert.equal(near.spec.bodyStyle, 'skoda_105');
+  assert.equal(VEHICLE_SPECS.find((spec) => spec.id === 'favorit_gt')?.bodyStyle, 'favorit');
+  assert.equal(VEHICLE_SPECS.find((spec) => spec.id === 'lada_drift')?.name, 'Škoda 120 L · VB');
+  assert.equal(VEHICLE_SPECS.find((spec) => spec.id === 'tatra_815')?.bodyStyle, 'tatra_815');
+  const truck = sys.vehicles.tatra_815;
+  assert.ok(truck.x > 40 && truck.speedKmh === 0, 'Tatra should spawn on the open east boulevard');
+  assert.ok(VEHICLE_SPECS.find((spec) => spec.id === 'tatra_815')!.length > 8);
   assert.equal(sampleDriveSurface(skoda.x, skoda.z), 'asphalt');
   assert.equal(sampleDriveSurface(0, -21), 'asphalt'); // north ring road
   assert.equal(sampleDriveSurface(-36, -6), 'asphalt'); // west ring avenue
@@ -25,7 +33,7 @@ test('vehicle system spawns 3 drivable cars with distinct drivetrains and finds 
 
 test('realistic driving accelerates, shifts gears, steers, and triggers handbrake drift scoring', () => {
   const sys = createVehicleSystem();
-  const v = sys.vehicles.lada_drift;
+  const v = sys.vehicles.favorit_gt;
   sys.activeId = v.id;
   sys.controlMode = 'driving';
   v.x = 0;
@@ -35,7 +43,7 @@ test('realistic driving accelerates, shifts gears, steers, and triggers handbrak
   for (let i = 0; i < 120; i++) {
     stepVehicleSystem(sys, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: true }, 1 / 60);
   }
-  assert.ok(v.speedKmh > 55, `expected strong acceleration, got ${v.speedKmh.toFixed(1)} km/h`);
+  assert.ok(v.speedKmh > 25, `expected period car to accelerate, got ${v.speedKmh.toFixed(1)} km/h`);
   assert.ok(v.gear >= 2, `expected upshift >= gear 2, got ${v.gear}`);
 
   // Initiate handbrake turn -> should build real slip angle & drift combo points
