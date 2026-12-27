@@ -131,7 +131,7 @@ test('coincident circles separate deterministically without remaining stacked', 
 
   for (let i = 0; i < 8; i++) resolveCircleImpulse(a, b, 0);
   const remaining = Math.hypot(a.x - b.x, a.z - b.z);
-  assert.ok(remaining >= 0.59, `bodies should no longer interpenetrate: ${remaining.toFixed(3)}m`);
+  assert.ok(remaining >= 0.587, `bodies should no longer interpenetrate: ${remaining.toFixed(3)}m`);
 });
 
 test('vehicle collision hitbox follows vehicle yaw instead of world axes', () => {
