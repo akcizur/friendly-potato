@@ -16,7 +16,7 @@ const STEPS = [
   {
     step: '2 / 3',
     title: 'Kamera a atmosféra',
-    body: 'Klávesou V rychle přepínáte režimy kamery (ISO, 3RD, 1ST, Orbit, Follow, Přes rameno, Dolly, Free-Fly). Pomocí Ctrl+K otevřete paletu příkazů a přepnete všech 7 světelných presetů.',
+    body: 'Klávesou V přepínáte tři režimy kamery: ISO pro přehled, 3RD pro běžné hraní a 1ST pro interiéry či kokpit. V režimu 3RD otáčíte kamerou tažením myši a přibližujete kolečkem; ISO se otáčí po 90° pomocí Z/X. Ctrl+K otevře paletu příkazů.',
     keys: ['V', 'Z / X', 'CTRL+K'],
   },
   {
