@@ -3679,7 +3679,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
               className="nc-panel pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 font-mono text-[10px] font-semibold text-[#fcf9f2] hover:border-[#f2a22a]"
             >
               <span className="bg-[#f2a22a] px-1.5 py-0.5 font-bold text-[#161108]">
-                {cameraViewMode === 'third' ? '3RD → 1ST' : cameraViewMode === 'first' ? '1ST → 3RD' : `${cameraViewMode.toUpperCase()} → 3RD`}
+                {cameraViewMode === 'third' ? '3RD → 1ST' : '1ST → 3RD'}
               </span>
               <span className="text-[#dcd5c8]">{hud.isIndoor ? 'Interiér' : 'Myš · Z/X'}</span>
             </button>
