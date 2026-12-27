@@ -63,6 +63,7 @@ import {
 } from '../core/isometricGrid';
 import {
   CameraTransitionEngine,
+  smoothstep01,
   type MotionBlurQuality,
 } from '../core/cameraTransition';
 import { ANIMATION_CLIP_MAP } from '../core/catalog';
@@ -880,6 +881,16 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     // Perspective camera (near 0.16 doubles 24-bit depth precision to prevent z-fighting flicker)
     const fpwCamera = new THREE.PerspectiveCamera(72, aspect, 0.16, 96);
     fpwCamera.rotation.order = 'YXZ';
+
+    // Reusable pose buffers keep camera mode changes continuous without per-frame allocations.
+    const cameraModeFromPosition = new THREE.Vector3();
+    const cameraModeFromQuaternion = new THREE.Quaternion();
+    const cameraModeTargetPosition = new THREE.Vector3();
+    const cameraModeTargetQuaternion = new THREE.Quaternion();
+    let cameraModeTransitionActive = false;
+    let cameraModeTransitionElapsed = 0;
+    let cameraModeTransitionDuration = 0.28;
+    let cameraModeTransitionTarget: CameraViewMode = 'iso';
 
     const applyProjection = (size: number) => {
       const cw = container.clientWidth || window.innerWidth || 1280;
@@ -2025,6 +2036,19 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const pendingSync = pendingViewSyncRef.current;
       if (pendingSync) {
         pendingViewSyncRef.current = null;
+
+        // Snapshot the actually visible camera before switching projection rigs.
+        const sourceCamera = pendingSync.prev === 'iso' ? camera : fpwCamera;
+        cameraModeFromPosition.copy(sourceCamera.position);
+        cameraModeFromQuaternion.copy(sourceCamera.quaternion);
+        cameraModeTransitionElapsed = 0;
+        cameraModeTransitionDuration = Math.max(
+          0.16,
+          Math.min(0.7, cameraSettingsRef.current.transition.duration || 0.28)
+        );
+        cameraModeTransitionTarget = pendingSync.next;
+        cameraModeTransitionActive = true;
+
         if (pendingSync.next === 'iso') {
           isFpwDragging = false;
           releasePointerLockIfOwned();
@@ -2399,6 +2423,19 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       }
 
       camera.updateMatrixWorld(true);
+
+      // Smoothly enter the orthographic rig from the previous camera pose.
+      if (cameraModeTransitionActive && cameraModeTransitionTarget === 'iso') {
+        cameraModeTransitionElapsed += camDt;
+        const t = smoothstep01(Math.min(1, cameraModeTransitionElapsed / cameraModeTransitionDuration));
+        cameraModeTargetPosition.copy(camera.position);
+        cameraModeTargetQuaternion.copy(camera.quaternion);
+        camera.position.lerpVectors(cameraModeFromPosition, cameraModeTargetPosition, t);
+        camera.quaternion.slerpQuaternions(cameraModeFromQuaternion, cameraModeTargetQuaternion, t);
+        camera.updateMatrixWorld(true);
+        if (t >= 1) cameraModeTransitionActive = false;
+      }
+
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
 
       // Active vehicle target so ALL 8 camera views (ISO, 1ST Cockpit, 3RD, Follow, Shoulder, Orbit, Dolly, Fly) work smoothly for driving & RC!
@@ -2715,6 +2752,18 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         fpwCamera.position.copy(freeflyPos);
         fpwCamera.rotation.set(fpwPitch, fpwYaw, 0, 'YXZ');
         fpwCamera.updateMatrixWorld(true);
+      }
+
+      // Smoothly enter perspective views (1ST / 3RD / Follow / Shoulder / Orbit / Dolly / Freefly).
+      if (cameraModeTransitionActive && cameraModeTransitionTarget !== 'iso') {
+        cameraModeTransitionElapsed += camDt;
+        const t = smoothstep01(Math.min(1, cameraModeTransitionElapsed / cameraModeTransitionDuration));
+        cameraModeTargetPosition.copy(fpwCamera.position);
+        cameraModeTargetQuaternion.copy(fpwCamera.quaternion);
+        fpwCamera.position.lerpVectors(cameraModeFromPosition, cameraModeTargetPosition, t);
+        fpwCamera.quaternion.slerpQuaternions(cameraModeFromQuaternion, cameraModeTargetQuaternion, t);
+        fpwCamera.updateMatrixWorld(true);
+        if (t >= 1) cameraModeTransitionActive = false;
       }
 
       // Occlusion fade: keep walls & ceiling 100% opaque while indoors (or in 1ST/3RD perspective)
@@ -3625,7 +3674,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
       {/* Top-Left Refined Warm-Obsidian Telemetry HUD */}
       {showGameplayHud && (
-        <div className="pointer-events-none absolute top-3.5 left-3.5 z-20 flex flex-col gap-1.5">
+        <div data-pixel-ui="world-hud" className="pointer-events-none absolute top-3.5 left-3.5 z-20 flex flex-col gap-1.5">
           <div className="nc-window relative min-w-[274px] max-w-[324px] font-mono text-[11px] leading-snug">
             {/* Inline timer on top hairline */}
             <span className="absolute -top-[9px] right-3 bg-[#161411] px-1.5 text-[11px] font-semibold text-[#fcf9f2] tabular-nums">
@@ -3662,7 +3711,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   <span className="w-7 text-right text-[10.5px] font-semibold text-[#fcf9f2]">{hud.worldSpeedMs.toFixed(1)}</span>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-x-2 border-t border-[#ebe4d6]/12 pt-2 text-[10px]">
+              <div data-pixel-ui="hud-debug" className="grid grid-cols-3 gap-x-2 border-t border-[#ebe4d6]/12 pt-2 text-[10px]">
                 <div>
                   <span className="text-[#8e877a]">Zem </span>
                   <span className={hud.isGrounded ? 'font-bold text-[#78d892]' : 'font-bold text-[#f2a22a]'}>
@@ -3681,7 +3730,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             </div>
 
             {/* Bottom path line */}
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] text-[#dcd5c8]">
+            <div data-pixel-ui="hud-footer" className="flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] text-[#dcd5c8]">
               <span className="truncate">
                 {hud.isIndoor
                   ? 'C:\\RIG\\FPW_INTERIER'
@@ -3725,11 +3774,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
       {/* Top-right Always-Accessible Camera Mode Switcher + Perf Chip */}
       {showGameplayHud && (
-        <div className="pointer-events-none absolute top-[60px] right-3.5 z-20 flex flex-col items-end gap-1.5">
-          {perfMetrics && <PerfChip metrics={perfMetrics} />}
+        <div data-pixel-ui="camera-tools" className="pointer-events-none absolute top-[60px] right-3.5 z-20 flex flex-col items-end gap-1.5">
+          {perfMetrics && <div data-pixel-ui="perf-chip"><PerfChip metrics={perfMetrics} /></div>}
 
           {!buildMode && (
             <div
+              data-pixel-ui="camera-switcher"
               className="pointer-events-auto flex flex-wrap justify-end items-center gap-1 border border-[#ebe4d6]/25 bg-[#161411]/94 p-1 font-mono shadow-[0_10px_24px_rgba(0,0,0,0.46)]"
               aria-label="Přepínání kamery (klávesa V)"
             >
