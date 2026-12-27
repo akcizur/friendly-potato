@@ -80,3 +80,23 @@ test('isOccluderBlockingHero triggers only when obstacle sits between camera and
   // Occluder far off to the side
   assert.equal(isOccluderBlockingHero(10, 10, 10, 0, 1, 0, 5, 5, -5, 1.5), false);
 });
+
+
+test('factory placement uses each object footprint and prevents stacking', () => {
+  const none: Array<{ id: string; kind: 'assembler' | 'belt' | 'pylon'; x: number; z: number; rotationIndex: 0 }> = [];
+
+  // Two 0.92m conveyor tiles need 0.06m clearance and must not visually overlap.
+  const belt = [{ id: 'belt-1', kind: 'belt' as const, x: 0, z: 0, rotationIndex: 0 as const }];
+  assert.equal(isCellOccupied(0.95, 0, belt, [], 11.2, 'belt'), true);
+  assert.equal(isCellOccupied(1.0, 0, belt, [], 11.2, 'belt'), false);
+
+  // The pylon footprint is smaller than the belt and assembler.
+  const pylon = [{ id: 'pylon-1', kind: 'pylon' as const, x: 0, z: 0, rotationIndex: 0 as const }];
+  assert.equal(isCellOccupied(0.85, 0, pylon, [], 11.2, 'belt'), true);
+  assert.equal(isCellOccupied(0.90, 0, pylon, [], 11.2, 'belt'), false);
+
+  // Obstacle clearance expands by the selected object footprint, not a fixed radius.
+  const obstacle = [{ xMin: 0, xMax: 1, zMin: 0, zMax: 1 }];
+  assert.equal(isCellOccupied(1.5, 0.5, none, obstacle, 11.2, 'belt'), true);
+  assert.equal(isCellOccupied(1.56, 0.5, none, obstacle, 11.2, 'belt'), false);
+});
