@@ -1461,6 +1461,7 @@ export default function App() {
   return (
     <div
       className="relative h-screen w-screen overflow-hidden bg-[#11100e] text-[#eee8dc] font-mono"
+      data-ui-theme="pixel"
       data-game-mode={gameMode}
       data-play-mode={playMode}
       data-active-drawer={activeDrawer}
@@ -1556,7 +1557,7 @@ export default function App() {
           {menuDrawer === 'none' && (
             <div className="relative z-10 flex flex-1 flex-col justify-between px-5 pb-5 sm:px-8 sm:pb-6">
               {/* Left-anchored refined industrial wireframe console */}
-              <div className="nc-window pointer-events-auto relative my-auto w-full max-w-[404px]">
+              <div data-pixel-ui="main-menu" className="nc-window pointer-events-auto relative my-auto w-full max-w-[404px]">
                 {/* Inline amber header mark & live clock seated cleanly on top hairline */}
                 <span className="absolute -top-[10px] left-4 bg-[#161411] px-2 text-[11px] font-bold tracking-[0.14em] text-[#f2a22a]">
                   SÍDLIŠTĚ
