@@ -717,7 +717,6 @@ input[type="checkbox"].crt-check {
 }
 
 #root [data-ui-theme="pixel"] [role="dialog"] > .nc-window {
-  width: min(100%, 760px);
   max-height: min(88dvh, 900px);
   border: 1px dotted rgba(255, 255, 255, 0.72) !important;
 }
