@@ -972,6 +972,13 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         const hazOn = (v.hazards && blinkOn) || (v.remoteSignalFlash > 0 && Math.floor(v.remoteSignalFlash * 10) % 2 === 0);
         cv.blinkerMat.emissiveIntensity = hazOn ? 2.9 : 0.0;
 
+        // Alternating red/blue period police roof beacon on the VB service car.
+        const beaconFlash = Math.floor(elapsed * 6) % 2;
+        for (let bi = 0; bi < cv.roofBeaconMaterials.length; bi++) {
+          const lit = cv.roofBeaconMaterials.length === 1 || bi % 2 === beaconFlash;
+          cv.roofBeaconMaterials[bi].emissiveIntensity = lit ? 2.7 : 0.08;
+        }
+
         // Boost exhaust flames
         cv.boostFlameL.visible = v.boosting;
         cv.boostFlameR.visible = v.boosting;
