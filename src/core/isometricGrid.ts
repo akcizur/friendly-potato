@@ -194,29 +194,50 @@ export function computeManhattanBeltPath(
   return cells;
 }
 
+/** Physical footprint half-extents in metres for each buildable object. */
+export const BUILD_ITEM_HALF_EXTENTS: Readonly<Record<BuildItemKind, number>> = {
+  assembler: 0.43, // 0.86m body
+  belt: 0.46,      // 0.92m conveyor tile
+  pylon: 0.36,     // 0.72m base diameter
+};
+
+export const BUILD_PLACEMENT_CLEARANCE = 0.06;
+
 export function isCellOccupied(
   x: number,
   z: number,
   placed: ReadonlyArray<PlacedBuilding>,
   obstacles: ReadonlyArray<RectObstacle>,
-  worldLimit = 11.2
+  worldLimit = 11.2,
+  candidateKind: BuildItemKind = 'assembler'
 ): boolean {
-  if (Math.abs(x) > worldLimit || Math.abs(z) > worldLimit) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > worldLimit || Math.abs(z) > worldLimit) {
     return true;
   }
-  const margin = 0.42;
+
+  const candidateHalf = BUILD_ITEM_HALF_EXTENTS[candidateKind];
+  const candidateReach = candidateHalf + BUILD_PLACEMENT_CLEARANCE;
+
+  // Static obstacles are expanded by the real candidate footprint, not a fixed radius.
   for (const obs of obstacles) {
     if (
-      x + margin > obs.xMin &&
-      x - margin < obs.xMax &&
-      z + margin > obs.zMin &&
-      z - margin < obs.zMax
+      x + candidateReach > obs.xMin &&
+      x - candidateReach < obs.xMax &&
+      z + candidateReach > obs.zMin &&
+      z - candidateReach < obs.zMax
     ) {
       return true;
     }
   }
+
+  // Compare actual footprints of both placed and candidate objects.
   for (const b of placed) {
-    if (Math.abs(b.x - x) < 0.72 && Math.abs(b.z - z) < 0.72) {
+    const otherHalf = BUILD_ITEM_HALF_EXTENTS[b.kind];
+    const minCenterDistance = candidateHalf + otherHalf + BUILD_PLACEMENT_CLEARANCE;
+    if (
+      Math.abs(b.x - x) < minCenterDistance &&
+      Math.abs(b.z - z) < minCenterDistance
+    ) {
       return true;
     }
   }
