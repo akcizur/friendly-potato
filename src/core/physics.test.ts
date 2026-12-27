@@ -169,3 +169,39 @@ test('vehicle collision hitbox follows vehicle yaw instead of world axes', () =>
   assert.ok(sideHit, 'pedestrian alongside rotated vehicle should collide');
   assert.ok(sideHit.normalX > 0.85, `side normal should be perpendicular to vehicle forward: ${sideHit.normalX}`);
 });
+
+
+test('static overlapping utility cabinet and planter resolve as one obstacle cluster', () => {
+  const resolved = resolveWorldObstacles(12.85, -2.8, 12.85, -2.8, 0.28, {
+    currentY: 0.08,
+  });
+  assert.equal(resolved.hit, true);
+
+  const boxes = [
+    { minX: 11.72, maxX: 12.68, minZ: -3.02, maxZ: -2.48 },
+    { minX: 13.07, maxX: 14.63, minZ: -3.39, maxZ: -2.61 },
+  ];
+  for (const box of boxes) {
+    const overlaps =
+      resolved.x > box.minX - 0.28 &&
+      resolved.x < box.maxX + 0.28 &&
+      resolved.z > box.minZ - 0.28 &&
+      resolved.z < box.maxZ + 0.28;
+    assert.equal(overlaps, false, 'resolved position must be outside both expanded props');
+  }
+});
+
+test('newspaper seller remains at his kiosk and keeps a dedicated sales routine', () => {
+  const world = createInitialLivingWorld();
+  const seller = world.npcs.find((npc) => npc.id === 10);
+  assert.ok(seller, 'newspaper seller should be part of the living world');
+  assert.equal(seller.role, 'Prodejce novin');
+
+  const start = { x: seller.x, z: seller.z };
+  for (let i = 0; i < 240; i++) stepLivingWorld(world, 20, 18, 0.025);
+
+  const moved = Math.hypot(seller.x - start.x, seller.z - start.z);
+  assert.ok(moved < 0.08, `stationary kiosk seller drifted ${moved.toFixed(3)}m`);
+  assert.equal(seller.activity, 'sell_newspapers');
+  assert.match(seller.activityLabel, /novin/i);
+});
