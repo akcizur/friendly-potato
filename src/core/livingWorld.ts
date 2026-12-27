@@ -22,7 +22,21 @@ import {
  * - 12 pigeons in 3 flocks that peck, strut calmly to clear spots, and scatter into flight when startled
  */
 
-export type NpcActivity = 'walk' | 'shop' | 'rest' | 'chat' | 'dog_walk' | 'sell_newspapers' | 'phone' | 'read' | 'inspect' | 'wait';
+export type NpcActivity =
+  | 'walk'
+  | 'shop'
+  | 'rest'
+  | 'chat'
+  | 'dog_walk'
+  | 'sell_newspapers'
+  | 'phone'
+  | 'read'
+  | 'inspect'
+  | 'wait'
+  | 'sweep'
+  | 'smoke'
+  | 'feed_pigeons'
+  | 'greet';
 
 export interface RoutineWaypoint {
   x: number;
@@ -357,6 +371,7 @@ export function createInitialLivingWorld(): LivingWorldState {
         { x: -1.5, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Jde do Lékárny' },
         { x: -1.5, z: 12.6, waitSec: 3.5, activity: 'shop', label: 'Vyzvedává léky v Lékárně' },
         { x: -1.5, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Vychází z Lékárny' },
+        { x: 10.8, z: 8.45, waitSec: 3.2, activity: 'feed_pigeons', label: 'Krmi holuby u parku' },
         { x: 6.0, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Vrací se přes přechod' },
         { x: 6.0, z: -0.25, waitSec: 0.3, activity: 'walk', label: 'Zpět na sever' },
       ],
@@ -447,7 +462,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Jde na nákup',
       waypoints: [
-        { x: -12.5, z: 8.45, waitSec: 1.6, activity: 'walk', label: 'U Paneláku C' },
+        { x: -12.5, z: 8.45, waitSec: 2.8, activity: 'smoke', label: 'Krátká kuřácká pauza u vchodu' },
         { x: -6.0, z: 8.45, waitSec: 0.4, activity: 'walk', label: 'Jde k přechodu' },
         { x: -6.0, z: -0.25, waitSec: 0.4, activity: 'walk', label: 'Přechází silnici' },
         { x: 0.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Jde do Potravin' },
@@ -583,7 +598,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       waypoints: [
         { x: -13.2, z: -0.25, waitSec: 2.6, activity: 'inspect', label: 'Kontroluje osvětlení u A' },
         { x: -3.5, z: -0.25, waitSec: 2.6, activity: 'inspect', label: 'Kontroluje lavičku' },
-        { x: 4.5, z: -0.25, waitSec: 2.4, activity: 'walk', label: 'Uklízí před Pekárnou' },
+        { x: 4.5, z: -0.25, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník před Pekárnou' },
         { x: 14.5, z: -0.25, waitSec: 2.8, activity: 'inspect', label: 'Kontroluje zastávku MHD' },
       ],
     },
