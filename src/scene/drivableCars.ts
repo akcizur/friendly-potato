@@ -617,6 +617,39 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       cabRoof.castShadow = true;
       bodyGroup.add(cabRoof);
 
+      // Period Tatra cab details: door seams, grab handles, access steps and bed ribs.
+      for (const side of [-1, 1] as const) {
+        const doorSeam = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.022, 0.90, 0.018)),
+          trimMat
+        );
+        doorSeam.position.set(2.54, 1.66, side * (hw * 0.92 + 0.012));
+        bodyGroup.add(doorSeam);
+
+        const handle = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.15, 0.028, 0.026)),
+          chromeMat
+        );
+        handle.position.set(2.77, 1.80, side * (hw * 0.92 + 0.023));
+        bodyGroup.add(handle);
+
+        const step = new THREE.Mesh(
+          tGeo(makeChamferBox(0.92, 0.10, 0.24, 0.012)),
+          trimMat
+        );
+        step.position.set(2.30, 0.67, side * (hw * 0.78));
+        bodyGroup.add(step);
+
+        for (let rib = 0; rib < 4; rib++) {
+          const support = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.065, 0.96, 0.12)),
+            trimMat
+          );
+          support.position.set(-3.05 + rib * 0.88, 1.68, side * (hw - 0.015));
+          bodyGroup.add(support);
+        }
+      }
+
       const spare = new THREE.Mesh(truckWheelGeo, tireMat);
       spare.position.set(0.72, 1.58, 0);
       spare.rotation.y = Math.PI / 2;
@@ -703,6 +736,41 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       for (const side of [-1, 1] as const) {
         sideTrim.position.set(0, 0.56, side * (hw + 0.012));
         bodyGroup.add(sideTrim.clone());
+
+        for (const doorX of spec.bodyStyle === 'favorit' ? [0.34, -0.66] : [0.25]) {
+          const seam = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.018, 0.40, 0.014)),
+            trimMat
+          );
+          seam.position.set(doorX, 0.67, side * (hw + 0.020));
+          bodyGroup.add(seam);
+
+          const handle = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.12, 0.026, 0.018)),
+            chromeMat
+          );
+          handle.position.set(doorX + 0.13, 0.80, side * (hw + 0.028));
+          bodyGroup.add(handle);
+        }
+      }
+
+      // Rear-engine cooling slots distinguish the 105/120 shell from the Favorit hatch.
+      if (spec.bodyStyle === 'skoda_105' || isVb) {
+        for (let slot = 0; slot < 5; slot++) {
+          const vent = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.022, 0.014, spec.width * 0.34)),
+            grilleMat
+          );
+          vent.position.set(-hl + 0.035, 0.57 + slot * 0.034, 0);
+          bodyGroup.add(vent);
+        }
+      } else {
+        const rearWiper = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.035, 0.018, 0.58)),
+          trimMat
+        );
+        rearWiper.position.set(-hl * 0.69 - 0.02, 1.08, 0);
+        bodyGroup.add(rearWiper);
       }
 
       const grille = new THREE.Mesh(
