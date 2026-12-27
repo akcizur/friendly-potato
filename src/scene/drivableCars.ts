@@ -9,6 +9,7 @@ import {
 } from '../core/vehicleSystem';
 import { COURSE } from '../core/locomotion';
 import { patchPbrMaterial } from './shaderEnhancements';
+import { createBitmapPaletteTexture } from './bitmapMaterials';
 
 interface DrivableCarVisual {
   id: VehicleId;
@@ -107,6 +108,75 @@ function makeCheckerTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function buildSkoda105BodyGeo(length: number, width: number): THREE.ExtrudeGeometry {
+  const hl = length * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hl + 0.08, 0.27);
+  shape.lineTo(hl - 0.06, 0.27);
+  shape.lineTo(hl + 0.02, 0.43);
+  shape.lineTo(hl - 0.04, 0.73);
+  shape.lineTo(hl - 0.26, 0.82);
+  shape.lineTo(-hl + 0.38, 0.82);
+  shape.lineTo(-hl + 0.10, 0.72);
+  shape.closePath();
+  const depth = width - 0.12;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.018,
+    bevelSegments: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildSkoda105CabinGeo(length: number, width: number): THREE.ExtrudeGeometry {
+  const hl = length * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hl * 0.50, 0.80);
+  shape.lineTo(hl * 0.36, 0.80);
+  shape.lineTo(hl * 0.16, 1.31);
+  shape.lineTo(-hl * 0.34, 1.31);
+  shape.lineTo(-hl * 0.47, 1.12);
+  shape.closePath();
+  const depth = width - 0.25;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.012,
+    bevelSegments: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildFavoritCabinGeo(length: number, width: number): THREE.ExtrudeGeometry {
+  const hl = length * 0.5;
+  const shape = new THREE.Shape();
+  // Tall rear hatch and sloped windscreen give the Favorit its compact 5-door profile.
+  shape.moveTo(-hl * 0.80, 0.80);
+  shape.lineTo(hl * 0.35, 0.80);
+  shape.lineTo(hl * 0.14, 1.31);
+  shape.lineTo(-hl * 0.58, 1.31);
+  shape.lineTo(-hl * 0.80, 1.10);
+  shape.closePath();
+  const depth = width - 0.25;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.012,
+    bevelSegments: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function buildBodyGeo(length: number, width: number): THREE.ExtrudeGeometry {
