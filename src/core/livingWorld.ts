@@ -1673,6 +1673,37 @@ export function stepLivingWorld(
     }
   }
 
+  // Final crowd settle after dogs, traffic and cats have all applied impulses.
+  // This prevents a late animal/vehicle contact from re-stacking pedestrians.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < world.npcs.length; i++) {
+      for (let j = i + 1; j < world.npcs.length; j++) {
+        const a = world.npcs[i];
+        const b = world.npcs[j];
+        const bA = {
+          x: a.x, z: a.z, vx: a.vx ?? 0, vz: a.vz ?? 0,
+          mass: a.mass ?? 75, radius: a.radius ?? 0.29,
+        };
+        const bB = {
+          x: b.x, z: b.z, vx: b.vx ?? 0, vz: b.vz ?? 0,
+          mass: b.mass ?? 75, radius: b.radius ?? 0.29,
+        };
+        if (resolveCircleImpulse(bA, bB, 0.06)) {
+          a.x = bA.x; a.z = bA.z; a.vx = bA.vx; a.vz = bA.vz;
+          b.x = bB.x; b.z = bB.z; b.vx = bB.vx; b.vz = bB.vz;
+        }
+      }
+    }
+    for (const npc of world.npcs) {
+      const solved = resolveWorldObstacles(
+        npc.x, npc.z, npc.x, npc.z, npc.radius ?? 0.29, { includeCrate: true }
+      );
+      npc.x = solved.x;
+      npc.z = solved.z;
+      npc.y = getBaseGroundHeight(npc.x, npc.z).height;
+    }
+  }
+
   // --- 5. Step 12 pigeons (realistic flock AI: multi-threat scatter, chain startle, bank turns, separation) ---
   const pickClearPigeonSpot = (homeX: number, homeZ: number, seedAngle: number): { x: number; z: number } => {
     for (let attempt = 0; attempt < 14; attempt++) {
