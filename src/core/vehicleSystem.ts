@@ -6,6 +6,7 @@
 
 import { COURSE, WORLD_PROP_BOXES } from './locomotion';
 import type { LivingWorldState } from './livingWorld';
+import { resolveOrientedBoxVsAabb } from './physics';
 
 export type VehicleId = 'skoda_rs' | 'favorit_gt' | 'lada_drift' | 'tatra_815';
 export type VehicleBodyStyle = 'skoda_105' | 'favorit' | 'vb_120' | 'tatra_815';
@@ -690,45 +691,48 @@ function resolveCarAabbPush(
   maxX: number,
   minZ: number,
   maxZ: number,
-  carRadius: number
-): number {
-  const eMinX = minX - carRadius;
-  const eMaxX = maxX + carRadius;
-  const eMinZ = minZ - carRadius;
-  const eMaxZ = maxZ + carRadius;
-  if (v.x > eMinX && v.x < eMaxX && v.z > eMinZ && v.z < eMaxZ) {
-    const dl = v.x - eMinX;
-    const dr = eMaxX - v.x;
-    const dt = v.z - eMinZ;
-    const db = eMaxZ - v.z;
-    const m = Math.min(dl, dr, dt, db);
-    let nx = 0;
-    let nz = 0;
-    if (m === dl) {
-      v.x = eMinX;
-      nx = -1;
-    } else if (m === dr) {
-      v.x = eMaxX;
-      nx = 1;
-    } else if (m === dt) {
-      v.z = eMinZ;
-      nz = -1;
-    } else {
-      v.z = eMaxZ;
-      nz = 1;
-    }
-    const vn = v.vx * nx + v.vz * nz;
-    if (vn < 0) {
-      const restitution = 0.28;
-      v.vx -= (1 + restitution) * vn * nx;
-      v.vz -= (1 + restitution) * vn * nz;
-      // Tangent wall friction
-      v.vx *= 0.86;
-      v.vz *= 0.86;
-      return -vn;
-    }
+  halfLen: number,
+  halfWidth: number
+): { collided: boolean; impactSpeed: number } {
+  const hit = resolveOrientedBoxVsAabb(
+    {
+      x: v.x,
+      z: v.z,
+      vx: v.vx,
+      vz: v.vz,
+      mass: 1000,
+      halfLen,
+      halfWidth,
+      yaw: v.yaw,
+    },
+    { xMin: minX, xMax: maxX, zMin: minZ, zMax: maxZ }
+  );
+  if (!hit) return { collided: false, impactSpeed: 0 };
+  v.x = hit.normalX === 0 ? v.x : v.x;
+  // The collision helper updates its temporary body, so copy its resolved pose and velocity.
+  const body = {
+    x: v.x,
+    z: v.z,
+    vx: v.vx,
+    vz: v.vz,
+    mass: 1000,
+    halfLen,
+    halfWidth,
+    yaw: v.yaw,
+  };
+  const resolved = resolveOrientedBoxVsAabb(body, {
+    xMin: minX,
+    xMax: maxX,
+    zMin: minZ,
+    zMax: maxZ,
+  });
+  if (resolved) {
+    v.x = body.x;
+    v.z = body.z;
+    v.vx = body.vx;
+    v.vz = body.vz;
   }
-  return 0;
+  return { collided: true, impactSpeed: hit.impactSpeed };
 }
 
 /**
@@ -992,17 +996,31 @@ export function stepVehicleSystem(
     v.rollVel += (38 * (targetRoll - v.roll) - 7.2 * v.rollVel) * dt;
     v.roll += v.rollVel * dt;
 
-    // Collisions against buildings, props, garages & outer city fence
-    const carRadius = spec.width * 0.54;
+    // Full rotated vehicle footprint against static walls and props. The Tatra
+    // uses its 8.1 × 2.5m rectangle instead of the old width-only circle.
+    const carHalfLength = spec.length * 0.5;
+    const carHalfWidth = spec.width * 0.5;
     let maxImpact = 0;
 
-    for (const b of COURSE.buildings) {
-      maxImpact = Math.max(maxImpact, resolveCarAabbPush(v, b.xMin, b.xMax, b.zMin, b.zMax, carRadius));
-    }
-    for (const box of WORLD_PROP_BOXES) {
-      // Only collide solid big props (garages, parked cars, planters, shelter, utility cabinet)
-      if ((box.topY ?? 1) < 0.45) continue;
-      maxImpact = Math.max(maxImpact, resolveCarAabbPush(v, box.xMin, box.xMax, box.zMin, box.zMax, carRadius));
+    for (let pass = 0; pass < 3; pass++) {
+      let collided = false;
+      for (const b of COURSE.buildings) {
+        const hit = resolveCarAabbPush(
+          v, b.xMin, b.xMax, b.zMin, b.zMax, carHalfLength, carHalfWidth
+        );
+        collided ||= hit.collided;
+        maxImpact = Math.max(maxImpact, hit.impactSpeed);
+      }
+      for (const box of WORLD_PROP_BOXES) {
+        // Only collide solid big props (garages, parked cars, planters, shelter, utility cabinet).
+        if ((box.topY ?? 1) < 0.45) continue;
+        const hit = resolveCarAabbPush(
+          v, box.xMin, box.xMax, box.zMin, box.zMax, carHalfLength, carHalfWidth
+        );
+        collided ||= hit.collided;
+        maxImpact = Math.max(maxImpact, hit.impactSpeed);
+      }
+      if (!collided) break;
     }
 
     // Living traffic car collisions (solid mass bounce!)
