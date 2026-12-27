@@ -1108,6 +1108,9 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     createBitmapPaletteMaterial(trafficVbBadgeTexture, {
       side: THREE.DoubleSide,
       roughness: 0.9,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
 
