@@ -3222,7 +3222,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           ? fpwCamera
           : camera;
       if (postPipeline) {
-        postPipeline.render(renderCamera, lastIndoorActive, simRef.current.elapsed);
+        const focusDistance =
+          renderCamera === camera
+            ? camera.position.distanceTo(_currentTarget)
+            : fpwCamera.position.distanceTo(_thirdLookTarget);
+        postPipeline.render(renderCamera, lastIndoorActive, simRef.current.elapsed, focusDistance);
       } else {
         renderer.render(scene, renderCamera);
       }
