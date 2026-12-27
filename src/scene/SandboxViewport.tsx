@@ -2196,7 +2196,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         activePreset,
         reducedEffectsRef.current ? { ...pf, motionBlur: false, dof: false } : pf,
         reducedEffectsRef.current ? 0 : sprintFactor,
-        !reducedEffectsRef.current && effectiveView === 'iso'
+        !reducedEffectsRef.current && effectiveView === 'iso' && mode === 'playing' && !buildModeRef.current
       );
       doorwayLumenLight.intensity =
         (activePreset.id === 'neon_night' ? 13.5 : 8.2) + Math.sin(s.elapsed * 0.9) * 0.4;
@@ -2425,7 +2425,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         }
       }
 
-      // Position PerspectiveCamera in 1ST (eye-level FPW / Cockpit) or 3RD / Follow / Shoulder / Orbit / Dolly / Freefly
+      // Position the unified 1ST (eye-level / cockpit) or 3RD (chase / orbit-look) camera.
       if (isFirstPersonView) {
         const traumaShake = s.cameraTrauma > 0.005 && mode === 'playing' ? s.cameraTrauma * s.cameraTrauma : 0;
         if (activeCamCar) {
@@ -3242,7 +3242,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         if (postPipeline) {
           if (pfNow.ssao) activePasses.push('SSAO');
           if (pfNow.bloom) activePasses.push('Bloom');
-          if (pfNow.dof && !reducedEffectsRef.current) activePasses.push('DoF');
+          if (pfNow.dof && cameraViewModeRef.current === 'iso' && !buildModeRef.current && !reducedEffectsRef.current) activePasses.push('Tilt-shift');
           if (pfNow.motionBlur && !reducedEffectsRef.current) activePasses.push('MotionBlur');
           if (pfNow.chromaticAberration) activePasses.push('CA');
           if (pfNow.vignette) activePasses.push('Vinětace');
@@ -3270,7 +3270,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     syncVisuals(0.016, 0.016);
     onHudUpdateRef.current(buildHudSnapshot(simRef.current));
     if (postPipeline) {
-      postPipeline.render(camera, lastIndoorActive, simRef.current.elapsed);
+      postPipeline.render(
+        camera,
+        lastIndoorActive,
+        simRef.current.elapsed,
+        camera.position.distanceTo(_currentTarget)
+      );
     } else {
       renderer.render(scene, camera);
     }
@@ -3597,7 +3602,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   }}
                   title={`${VIEW_MODE_LABELS[m.id]} (klávesa V)`}
                   aria-pressed={cameraViewMode === m.id}
-                  className={`h-7 px-2 text-[10px] font-bold uppercase ${
+                  className={`h-7 rounded-full px-3 text-[10px] font-bold uppercase ${
                     cameraViewMode === m.id ? 'keycap-amber' : 'keycap'
                   }`}
                 >
