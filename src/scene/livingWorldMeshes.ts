@@ -21,6 +21,7 @@ interface NpcVisual {
   rightElbow: THREE.Group;
   handAnchor: THREE.Object3D;
   coatMat: THREE.MeshStandardMaterial;
+  blinkMeshes: THREE.Object3D[];
   baseBodyY: number;
   heightScale: number;
 }
@@ -291,6 +292,11 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
   const toteMat = lpMat({ color: 0xcfb994, roughness: 0.9, metalness: 0.0 });
   const brassMat = lpMat({ color: 0xe4b54a, roughness: 0.44, metalness: 0.55 });
   const caneMat = lpMat({ color: 0x624026, roughness: 0.76, metalness: 0.0 });
+  const broomMat = lpMat({ color: 0x79502f, roughness: 0.84, metalness: 0.0 });
+  const broomHeadMat = lpMat({ color: 0x9a8b68, roughness: 0.92, metalness: 0.0 });
+  const cigaretteMat = lpMat({ color: 0xe7dfc9, roughness: 0.94, metalness: 0.0 });
+  const emberMat = lpMat({ color: 0xd96b39, emissive: 0x7d2c12, emissiveIntensity: 0.28, roughness: 0.82 });
+  const crumbMat = lpMat({ color: 0xc6a77a, roughness: 0.96, metalness: 0.0 });
   const scarfColors = [0xc9493b, 0xdda13d, 0x3b768c, 0x628055, 0x9b5a78];
 
   // Shared 64×96 indexed-colour newspaper bitmap used by the seller and kiosk.
@@ -419,6 +425,7 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
   const eyePupilGeo = tGeo(new THREE.BoxGeometry(0.014, 0.016, 0.012));
   const eyeGlintGeo = tGeo(new THREE.BoxGeometry(0.005, 0.005, 0.004));
   const browGeo = tGeo(new THREE.BoxGeometry(0.032, 0.01, 0.012));
+  const blinkMeshes: THREE.Object3D[] = [];
 
   // Hair & hat low-poly silhouettes
   const hairCapGeo = tGeo(new THREE.DodecahedronGeometry(0.11, 0));
@@ -445,6 +452,11 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
   const strapGeo = tGeo(new THREE.BoxGeometry(0.03, 0.36, 0.018));
   const caneShaftGeo = tGeo(new THREE.CylinderGeometry(0.013, 0.01, 0.84, 5));
   const caneHandleGeo = tGeo(new THREE.BoxGeometry(0.026, 0.028, 0.12));
+  const broomHeadGeo = tGeo(makeChamferBox(0.22, 0.07, 0.10, 0.01));
+  const cigaretteGeo = tGeo(new THREE.CylinderGeometry(0.007, 0.007, 0.105, 5));
+  cigaretteGeo.rotateZ(Math.PI / 2);
+  const cigaretteEmberGeo = tGeo(new THREE.SphereGeometry(0.009, 5, 4));
+  const crumbGeo = tGeo(new THREE.IcosahedronGeometry(0.014, 0));
   const shoulderJointGeo = tGeo(new THREE.IcosahedronGeometry(0.056, 1));
   const elbowJointGeo = tGeo(new THREE.IcosahedronGeometry(0.044, 1));
   const hipJointGeo = tGeo(new THREE.IcosahedronGeometry(0.072, 1));
@@ -580,12 +592,15 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       const ew = new THREE.Mesh(eyeWhiteGeo, scleraMat);
       ew.position.set(sx * 0.033, 0.194, 0.084);
       headPivot.add(ew);
+      blinkMeshes.push(ew);
       const ep = new THREE.Mesh(eyePupilGeo, eyeMat);
       ep.position.set(sx * 0.033, 0.194, 0.089);
       headPivot.add(ep);
+      blinkMeshes.push(ep);
       const eg = new THREE.Mesh(eyeGlintGeo, glintMat);
       eg.position.set(sx * 0.033 + 0.004, 0.199, 0.096);
       headPivot.add(eg);
+      blinkMeshes.push(eg);
 
       const brow = new THREE.Mesh(browGeo, hairMat);
       brow.position.set(sx * 0.033, 0.214, 0.086);
@@ -737,6 +752,38 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       armR.handAnchor.add(envelope);
     }
 
+    // Role-specific handheld props keep new situational idles readable.
+    if (npc.role === 'Údržbář') {
+      const broom = new THREE.Group();
+      broom.position.set(0.005, -0.035, 0.035);
+      broom.rotation.z = -0.16;
+      const shaft = new THREE.Mesh(caneShaftGeo, broomMat);
+      shaft.position.y = -0.28;
+      broom.add(shaft);
+      const bristles = new THREE.Mesh(broomHeadGeo, broomHeadMat);
+      bristles.position.set(0, -0.70, 0.025);
+      bristles.rotation.z = -0.08;
+      broom.add(bristles);
+      armR.handAnchor.add(broom);
+    } else if (npc.role === 'Dělník') {
+      const cigarette = new THREE.Group();
+      cigarette.position.set(0.005, -0.01, 0.035);
+      const stick = new THREE.Mesh(cigaretteGeo, cigaretteMat);
+      cigarette.add(stick);
+      const ember = new THREE.Mesh(cigaretteEmberGeo, emberMat);
+      ember.position.x = 0.055;
+      cigarette.add(ember);
+      armR.handAnchor.add(cigarette);
+    } else if (npc.role === 'Důchodkyně') {
+      const crumbs = new THREE.Group();
+      for (let crumb = 0; crumb < 4; crumb++) {
+        const piece = new THREE.Mesh(crumbGeo, crumbMat);
+        piece.position.set((crumb % 2) * 0.025 - 0.012, -0.045 - Math.floor(crumb / 2) * 0.022, 0.02);
+        crumbs.add(piece);
+      }
+      armR.handAnchor.add(crumbs);
+    }
+
     // Walking cane for Důchodkyně in right hand
     if (npc.role === 'Důchodkyně' && !npc.hasDog) {
       const cane = new THREE.Group();
@@ -813,6 +860,7 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       rightElbow: armR.elbow,
       handAnchor: armR.handAnchor,
       coatMat,
+      blinkMeshes,
       baseBodyY,
       heightScale,
     });
@@ -1698,6 +1746,14 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
           v.root.updateMatrixWorld(true);
           continue;
         }
+        // Deterministic eye blinks add life without random allocations or frame-rate dependence.
+        const blinkPeriod = 3.2 + (i % 4) * 0.53;
+        const blinkPhase = (t + i * 1.37) % blinkPeriod;
+        const blink = blinkPhase < 0.17 ? Math.sin((blinkPhase / 0.17) * Math.PI) : 0;
+        for (let eye = 0; eye < v.blinkMeshes.length; eye++) {
+          v.blinkMeshes[eye].scale.y = 1 - blink * 0.94;
+        }
+
         const bumpTimer = npc.bumpTimer ?? 0;
         const bumpBob = bumpTimer > 0 ? Math.sin(bumpTimer * 24) * 0.06 * bumpTimer : 0;
         const waving = Boolean(npc.waveTimer && npc.waveTimer > 0);
@@ -1841,6 +1897,46 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
             v.rightElbow.rotation.x = -0.18;
             v.leftHip.rotation.x = shift * 0.025;
             v.rightHip.rotation.x = -shift * 0.025;
+          } else if (npc.activity === 'sweep') {
+            // The caretaker sweeps in a slow alternating arc while keeping both feet planted.
+            const sweep = Math.sin(t * 1.65 + i * 0.7);
+            v.torso.rotation.x = 0.035 + Math.max(0, sweep) * 0.07;
+            v.torso.rotation.y = sweep * 0.12;
+            v.rightShoulder.rotation.x = -0.42 - Math.max(0, sweep) * 0.24;
+            v.rightShoulder.rotation.z = 0.22 + sweep * 0.07;
+            v.rightElbow.rotation.x = -0.72 - Math.max(0, -sweep) * 0.26;
+            v.leftShoulder.rotation.x = -0.16 + sweep * 0.12;
+            v.leftElbow.rotation.x = -0.42;
+            v.headPivot.rotation.y = -sweep * 0.12;
+          } else if (npc.activity === 'smoke') {
+            // A short worker break: hand to mouth, pause, then a small exhale/head lift.
+            const puff = Math.max(0, Math.sin(t * 0.42 + i * 1.7));
+            const inhale = Math.max(0, Math.sin(t * 0.72 + i * 1.2));
+            v.rightShoulder.rotation.x = -0.86 - inhale * 0.09;
+            v.rightShoulder.rotation.z = 0.18;
+            v.rightElbow.rotation.x = -1.02;
+            v.headPivot.rotation.x = -0.07 - puff * 0.045;
+            v.headPivot.rotation.y = Math.sin(t * 0.26 + i) * 0.05;
+            v.torso.rotation.x = breath * 0.018 - puff * 0.018;
+            v.leftShoulder.rotation.x = -0.08;
+            v.leftElbow.rotation.x = -0.22;
+          } else if (npc.activity === 'feed_pigeons') {
+            // The pensioner offers crumbs, watches the birds, and slowly retracts her hand.
+            const sprinkle = Math.max(0, Math.sin(t * 0.68 + i * 0.8));
+            v.torso.rotation.x = 0.025 + sprinkle * 0.055;
+            v.rightShoulder.rotation.x = -0.18 - sprinkle * 0.38;
+            v.rightShoulder.rotation.z = 0.10;
+            v.rightElbow.rotation.x = -0.26 - sprinkle * 0.36;
+            v.headPivot.rotation.x = 0.06 + sprinkle * 0.05;
+            v.headPivot.rotation.y = Math.sin(t * 0.38 + i) * 0.16;
+            v.leftShoulder.rotation.x = -0.04;
+          } else if (npc.activity === 'greet') {
+            const wave = Math.sin(t * 2.5 + i);
+            v.leftShoulder.rotation.x = -1.85 + wave * 0.12;
+            v.leftShoulder.rotation.z = -0.34;
+            v.leftElbow.rotation.x = -0.48 - Math.max(0, wave) * 0.28;
+            v.headPivot.rotation.y = Math.sin(t * 0.65 + i) * 0.14;
+            v.torso.rotation.y = gesture * 0.035;
           }
         }
         v.root.updateMatrixWorld(true);
