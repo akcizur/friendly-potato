@@ -40,6 +40,8 @@ export interface MovingBox2D {
   vx: number;
   vz: number;
   mass: number;
+  /** Rotation around world Y. Local +X is the vehicle forward axis. */
+  yaw?: number;
 }
 
 export interface EntityPhysicalSpec {
@@ -142,43 +144,65 @@ export function resolveCircleImpulse(
   b: Body2D,
   restitution = 0.14
 ): { overlap: number; normalX: number; normalZ: number; impactSpeed: number } | null {
+  const radiusA = Number.isFinite(a.radius) ? Math.max(0, a.radius) : 0;
+  const radiusB = Number.isFinite(b.radius) ? Math.max(0, b.radius) : 0;
+  const minDist = radiusA + radiusB;
+  if (minDist <= 0) return null;
+
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  const minDist = a.radius + b.radius;
   const distSq = dx * dx + dz * dz;
   if (distSq >= minDist * minDist) return null;
 
   const dist = Math.sqrt(distSq);
-  const nx = dist > 1e-4 ? dx / dist : 1;
-  const nz = dist > 1e-4 ? dz / dist : 0;
-  const overlap = minDist - dist;
+  let nx: number;
+  let nz: number;
+  if (dist > 1e-4) {
+    nx = dx / dist;
+    nz = dz / dist;
+  } else {
+    // At exact coincidence use relative motion for a stable, reproducible separation
+    // direction. The old fixed +X normal caused groups of overlapping bodies to stack
+    // on the same axis and remain interlocked after a single correction pass.
+    const rvx = b.vx - a.vx;
+    const rvz = b.vz - a.vz;
+    const rv = Math.hypot(rvx, rvz);
+    if (rv > 1e-4) {
+      nx = -rvz / rv;
+      nz = rvx / rv;
+    } else {
+      const seed = Math.sin((a.x + b.x + 1.7) * 127.1 + (a.z + b.z + 0.9) * 311.7);
+      const angle = seed * Math.PI;
+      nx = Math.cos(angle);
+      nz = Math.sin(angle);
+    }
+  }
 
+  const overlap = minDist - dist;
   const invA = a.mass > 0 && Number.isFinite(a.mass) ? 1 / a.mass : 0;
   const invB = b.mass > 0 && Number.isFinite(b.mass) ? 1 / b.mass : 0;
   const invSum = invA + invB;
   if (invSum <= 0) return null;
 
-  // Mass-proportional positional separation (light body yields more, heavy body barely budges)
+  // A small slop and partial correction prevent visible jitter in dense pedestrian groups.
+  const correction = Math.max(0, overlap - 0.012) * 0.86;
   const shareA = invA / invSum;
   const shareB = invB / invSum;
-  a.x -= nx * overlap * shareA;
-  a.z -= nz * overlap * shareA;
-  b.x += nx * overlap * shareB;
-  b.z += nz * overlap * shareB;
+  a.x -= nx * correction * shareA;
+  a.z -= nz * correction * shareA;
+  b.x += nx * correction * shareB;
+  b.z += nz * correction * shareB;
 
-  // Relative velocity along contact normal (b relative to a)
   const rvx = b.vx - a.vx;
   const rvz = b.vz - a.vz;
   const velAlongNormal = rvx * nx + rvz * nz;
-
   if (velAlongNormal >= 0) {
     return { overlap, normalX: nx, normalZ: nz, impactSpeed: 0 };
   }
 
-  const j = (-(1 + restitution) * velAlongNormal) / invSum;
+  const j = (-(1 + Math.max(0, restitution)) * velAlongNormal) / invSum;
   const impulseX = j * nx;
   const impulseZ = j * nz;
-
   a.vx -= impulseX * invA;
   a.vz -= impulseZ * invA;
   b.vx += impulseX * invB;
@@ -186,7 +210,6 @@ export function resolveCircleImpulse(
 
   return { overlap, normalX: nx, normalZ: nz, impactSpeed: -velAlongNormal };
 }
-
 /**
  * Resolves solid collision between a circular body (human/dog/cat/pigeon) and a moving
  * axis-aligned box (car/van) using exact inverse-mass impulse transfer.
@@ -196,51 +219,82 @@ export function resolveMovingAabbVsCircle(
   box: MovingBox2D,
   restitution = 0.22
 ): { normalX: number; normalZ: number; impactSpeed: number; penX: number; penZ: number } | null {
-  const halfLen = box.halfLen + circle.radius;
-  const halfW = box.halfWidth + circle.radius;
-  const relX = circle.x - box.x;
-  const relZ = circle.z - box.z;
-  if (Math.abs(relX) >= halfLen || Math.abs(relZ) >= halfW) return null;
+  const halfLen = Math.max(0, box.halfLen);
+  const halfWidth = Math.max(0, box.halfWidth);
+  const radius = Math.max(0, circle.radius);
+  if (radius <= 0 || (halfLen <= 0 && halfWidth <= 0)) return null;
 
-  const penX = halfLen - Math.abs(relX);
-  const penZ = halfW - Math.abs(relZ);
-  let nx = 0;
-  let nz = 0;
-  let pen = 0;
+  const yaw = Number.isFinite(box.yaw) ? (box.yaw as number) : 0;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const dx = circle.x - box.x;
+  const dz = circle.z - box.z;
 
-  if (penZ <= penX) {
-    nz = relZ >= 0 ? 1 : -1;
-    pen = penZ;
+  // Transform the circle center into the vehicle's local longitudinal/lateral frame.
+  const localX = dx * cos - dz * sin;
+  const localZ = dx * sin + dz * cos;
+  const closestX = Math.max(-halfLen, Math.min(halfLen, localX));
+  const closestZ = Math.max(-halfWidth, Math.min(halfWidth, localZ));
+  const diffX = localX - closestX;
+  const diffZ = localZ - closestZ;
+  const distSq = diffX * diffX + diffZ * diffZ;
+  if (distSq >= radius * radius && distSq > 1e-8) return null;
+
+  let localNx = 0;
+  let localNz = 0;
+  let penetration = 0;
+  if (distSq > 1e-8) {
+    const dist = Math.sqrt(distSq);
+    localNx = diffX / dist;
+    localNz = diffZ / dist;
+    penetration = radius - dist;
   } else {
-    nx = relX >= 0 ? 1 : -1;
-    pen = penX;
+    // Circle center is inside the box: eject through the nearest face.
+    const toXFace = halfLen - Math.abs(localX);
+    const toZFace = halfWidth - Math.abs(localZ);
+    if (toXFace <= toZFace) {
+      localNx = localX >= 0 ? 1 : -1;
+      penetration = radius + Math.max(0, toXFace);
+    } else {
+      localNz = localZ >= 0 ? 1 : -1;
+      penetration = radius + Math.max(0, toZFace);
+    }
   }
 
+  // Transform the local contact normal back to world space.
+  const nx = localNx * cos + localNz * sin;
+  const nz = -localNx * sin + localNz * cos;
   const invC = circle.mass > 0 && Number.isFinite(circle.mass) ? 1 / circle.mass : 0;
   const invB = box.mass > 0 && Number.isFinite(box.mass) ? 1 / box.mass : 0;
   const invSum = invC + invB;
   if (invSum <= 0) return null;
 
+  const correction = Math.max(0, penetration - 0.01) * 0.88;
   const shareC = invC / invSum;
   const shareB = invB / invSum;
-  circle.x += nx * (pen + 0.015) * shareC;
-  circle.z += nz * (pen + 0.015) * shareC;
-  box.x -= nx * pen * shareB;
-  box.z -= nz * pen * shareB;
+  circle.x += nx * correction * shareC;
+  circle.z += nz * correction * shareC;
+  box.x -= nx * correction * shareB;
+  box.z -= nz * correction * shareB;
 
   const rvx = circle.vx - box.vx;
   const rvz = circle.vz - box.vz;
   const vn = rvx * nx + rvz * nz;
-
   let impactSpeed = 0;
   if (vn < 0) {
     impactSpeed = -vn;
-    const j = (-(1 + restitution) * vn) / invSum;
+    const j = (-(1 + Math.max(0, restitution)) * vn) / invSum;
     circle.vx += j * nx * invC;
     circle.vz += j * nz * invC;
     box.vx -= j * nx * invB;
     box.vz -= j * nz * invB;
   }
 
-  return { normalX: nx, normalZ: nz, impactSpeed, penX, penZ };
+  return {
+    normalX: nx,
+    normalZ: nz,
+    impactSpeed,
+    penX: penetration,
+    penZ: penetration,
+  };
 }
