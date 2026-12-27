@@ -862,34 +862,39 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
     beaconRing.position.set(0, 0.05, 0);
     g.add(beaconRing);
 
-    // 4 articulated wheels (front wheels steer cleanly!)
+    // Period passenger cars use two axles; the Tatra 815 gets three axles / six wheels.
     const frontWheels: THREE.Group[] = [];
     const spinWheels: THREE.Object3D[] = [];
-    const wx = spec.wheelbase * 0.5;
-    const wz = hw + 0.03;
-    for (const [x, z, isFront] of [
-      [wx, wz, true],
-      [wx, -wz, true],
-      [-wx, wz, false],
-      [-wx, -wz, false],
-    ] as const) {
-      const steerPivot = new THREE.Group();
-      steerPivot.position.set(x, spec.wheelRadius, z);
-      const spinGroup = new THREE.Group();
-      const tire = new THREE.Mesh(wheelGeo, tireMat);
-      tire.castShadow = true;
-      spinGroup.add(tire);
-      const rim = new THREE.Mesh(rimGeo, rimMat);
-      spinGroup.add(rim);
-      for (let sa = 0; sa < 2; sa++) {
-        const spoke = new THREE.Mesh(spokeGeo, trimMat);
-        spoke.rotation.z = sa * (Math.PI / 2);
-        spinGroup.add(spoke);
+    const axlePositions = isTruck
+      ? [2.38, -1.28, -2.72]
+      : [spec.wheelbase * 0.5, -spec.wheelbase * 0.5];
+    const wz = hw + (isTruck ? 0.015 : 0.03);
+    const activeWheelGeo = isTruck ? truckWheelGeo : wheelGeo;
+    const activeRimGeo = isTruck ? truckRimGeo : rimGeo;
+    const activeSpokeGeo = isTruck ? truckSpokeGeo : spokeGeo;
+
+    for (let axle = 0; axle < axlePositions.length; axle++) {
+      const x = axlePositions[axle];
+      const isFront = axle === 0;
+      for (const z of [wz, -wz]) {
+        const steerPivot = new THREE.Group();
+        steerPivot.position.set(x, spec.wheelRadius, z);
+        const spinGroup = new THREE.Group();
+        const tire = new THREE.Mesh(activeWheelGeo, tireMat);
+        tire.castShadow = true;
+        spinGroup.add(tire);
+        const rim = new THREE.Mesh(activeRimGeo, rimMat);
+        spinGroup.add(rim);
+        for (let sa = 0; sa < 2; sa++) {
+          const spoke = new THREE.Mesh(activeSpokeGeo, trimMat);
+          spoke.rotation.z = sa * (Math.PI / 2);
+          spinGroup.add(spoke);
+        }
+        steerPivot.add(spinGroup);
+        g.add(steerPivot);
+        if (isFront) frontWheels.push(steerPivot);
+        spinWheels.push(spinGroup);
       }
-      steerPivot.add(spinGroup);
-      g.add(steerPivot);
-      if (isFront) frontWheels.push(steerPivot);
-      spinWheels.push(spinGroup);
     }
 
     g.position.set(v.x, v.y, v.z);
@@ -910,6 +915,7 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       boostFlameR,
       beaconRing,
       beaconMat,
+      roofBeaconMaterials,
       lastSkidPos: new THREE.Vector3(v.x, 0, v.z),
     });
   };
