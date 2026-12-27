@@ -1824,6 +1824,13 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         const honk = car.honkFlash && car.honkFlash > 0 ? 1 : 0;
         v.brakeLightMat.emissiveIntensity = Math.max(honk ? 2.6 : 0, car.braking ? 2.2 : 0.62);
         v.headlightPoolMat.opacity = honk ? 0.56 : car.braking ? 0.30 : 0.34;
+
+        // Authentic red/blue flashing lightbar on the moving VB service car.
+        const beaconFlash = Math.floor(t * 6) % 2;
+        for (let b = 0; b < v.roofBeaconMaterials.length; b++) {
+          const lit = b % 2 === beaconFlash;
+          v.roofBeaconMaterials[b].emissiveIntensity = lit ? 2.8 : 0.08;
+        }
       }
 
       for (let i = 0; i < world.cats.length; i++) {
