@@ -36,9 +36,11 @@ test('realistic driving accelerates, shifts gears, steers, and triggers handbrak
   const v = sys.vehicles.favorit_gt;
   sys.activeId = v.id;
   sys.controlMode = 'driving';
-  v.x = 0;
-  v.z = 4.4;
-  v.yaw = 0;
+  // Use the unobstructed west ring avenue so this unit test measures tire
+  // slip/drift scoring, not contact with roadside buildings or parked props.
+  v.x = -36;
+  v.z = -6;
+  v.yaw = -Math.PI / 2;
 
   for (let i = 0; i < 120; i++) {
     stepVehicleSystem(sys, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: true }, 1 / 60);
