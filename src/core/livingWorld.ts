@@ -22,7 +22,7 @@ import {
  * - 12 pigeons in 3 flocks that peck, strut calmly to clear spots, and scatter into flight when startled
  */
 
-export type NpcActivity = 'walk' | 'shop' | 'rest' | 'chat' | 'dog_walk';
+export type NpcActivity = 'walk' | 'shop' | 'rest' | 'chat' | 'dog_walk' | 'sell_newspapers';
 
 export interface RoutineWaypoint {
   x: number;
@@ -582,6 +582,30 @@ export function createInitialLivingWorld(): LivingWorldState {
         { x: -3.5, z: -0.25, waitSec: 2.6, activity: 'rest', label: 'Kontroluje lavičku' },
         { x: 4.5, z: -0.25, waitSec: 2.4, activity: 'walk', label: 'Uklízí před Pekárnou' },
         { x: 14.5, z: -0.25, waitSec: 2.8, activity: 'rest', label: 'Kontroluje zastávku MHD' },
+      ],
+    },
+    // 11. Newspaper seller — a fixed kiosk routine with subtle hand-to-hand gestures.
+    {
+      id: 10,
+      name: 'Pan Dvořák',
+      role: 'Prodejce novin',
+      hasDog: false,
+      coatColor: 0x6a4934,
+      pantsColor: 0x34383d,
+      hairColor: 0x665848,
+      hatColor: 0x252b32,
+      x: -19.35,
+      z: -0.25,
+      yaw: Math.PI / 2,
+      speed: 0,
+      walkSpeed: 0.85,
+      walkPhase: 0.4,
+      waypointIdx: 0,
+      waitTimer: 2.0,
+      activity: 'sell_newspapers',
+      activityLabel: 'Prodává noviny',
+      waypoints: [
+        { x: -19.35, z: -0.25, waitSec: 4.0, activity: 'sell_newspapers', label: 'Prodává noviny u stánku' },
       ],
     },
   ];
