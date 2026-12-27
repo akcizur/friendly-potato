@@ -50,7 +50,7 @@ test('realistic driving accelerates, shifts gears, steers, and triggers handbrak
   for (let i = 0; i < 65; i++) {
     stepVehicleSystem(sys, { throttle: 0.9, brake: 0, steer: 1, handbrake: i < 20, boost: false }, 1 / 60);
   }
-  assert.ok(sys.skills.driftComboScore > 0 || sys.skills.totalDriftScore > 0, 'expected drift points accrued');
+  assert.ok(sys.skills.driftComboScore > 0 || sys.skills.totalDriftScore > 0, `expected drift points accrued; speed=${v.speedKmh.toFixed(1)}km/h slip=${v.slipAngle.toFixed(2)} yaw=${v.yaw.toFixed(2)} pos=${v.x.toFixed(1)},${v.z.toFixed(1)} damage=${v.condition.toFixed(0)}`);
 });
 
 test('remote summon drives paired vehicle toward target and stops with event', () => {
