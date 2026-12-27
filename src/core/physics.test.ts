@@ -9,6 +9,7 @@ import {
   computeStoppingDistance,
   resolveCircleImpulse,
   resolveMovingAabbVsCircle,
+  resolveOrientedBoxVsAabb,
 } from './physics';
 import {
   createInitialState,
@@ -204,4 +205,43 @@ test('newspaper seller remains at his kiosk and keeps a dedicated sales routine'
   assert.ok(moved < 0.08, `stationary kiosk seller drifted ${moved.toFixed(3)}m`);
   assert.equal(seller.activity, 'sell_newspapers');
   assert.match(seller.activityLabel, /novin/i);
+});
+
+
+test('rotated long vehicle footprint collides with static walls using all SAT axes', () => {
+  const truck = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: -4,
+    mass: 10800,
+    halfLen: 4.05,
+    halfWidth: 1.25,
+    yaw: Math.PI / 2,
+  };
+
+  // With yaw=90° the truck's nose points down world -Z.
+  const wall = { xMin: -0.6, xMax: 0.6, zMin: -2.35, zMax: -2.1 };
+  const hit = resolveOrientedBoxVsAabb(truck, wall);
+  assert.ok(hit, 'the rotated front of the Tatra should reach this wall');
+  assert.ok(hit.normalZ > 0.9, 'the truck should be pushed back along +Z');
+  assert.ok(truck.z > 0, 'the truck centre must be moved out of the wall');
+  assert.ok(truck.vz > -0.01, 'inward velocity should be removed after impact');
+});
+
+test('rotated vehicle footprint does not collide when its long axis points away', () => {
+  const car = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    mass: 900,
+    halfLen: 2.1,
+    halfWidth: 0.8,
+    yaw: Math.PI / 2,
+  };
+  // This obstacle is far to the right in world X; after a 90° turn the vehicle's
+  // narrow side is aligned to X, so the 2.1m longitudinal extent cannot reach it.
+  const farSide = { xMin: 2.4, xMax: 2.8, zMin: -0.4, zMax: 0.4 };
+  assert.equal(resolveOrientedBoxVsAabb(car, farSide), null);
 });
