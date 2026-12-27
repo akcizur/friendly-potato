@@ -22,7 +22,7 @@ import {
  * - 12 pigeons in 3 flocks that peck, strut calmly to clear spots, and scatter into flight when startled
  */
 
-export type NpcActivity = 'walk' | 'shop' | 'rest' | 'chat' | 'dog_walk' | 'sell_newspapers';
+export type NpcActivity = 'walk' | 'shop' | 'rest' | 'chat' | 'dog_walk' | 'sell_newspapers' | 'phone' | 'read' | 'inspect' | 'wait';
 
 export interface RoutineWaypoint {
   x: number;
@@ -382,7 +382,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Vychází z Paneláku A',
       waypoints: [
-        { x: -9.5, z: -6.3, waitSec: 2.8, activity: 'rest', label: 'U výtahu v Paneláku A' },
+        { x: -9.5, z: -6.3, waitSec: 2.8, activity: 'phone', label: 'Kontroluje telefon u výtahu' },
         { x: -9.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Vychází z Paneláku A' },
         { x: -6.0, z: -0.25, waitSec: 0.4, activity: 'walk', label: 'Jde na přechod' },
         { x: -6.0, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Přechází silnici' },
@@ -510,20 +510,20 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Roznáší poštu',
       waypoints: [
-        { x: 10.5, z: 12.6, waitSec: 2.4, activity: 'shop', label: 'Doručuje poštu (Panelák D)' },
+        { x: 10.5, z: 12.6, waitSec: 2.4, activity: 'read', label: 'Kontroluje dopisy (Panelák D)' },
         { x: 10.5, z: 8.45, waitSec: 0.2, activity: 'walk', label: 'Jde na přechod' },
-        { x: 6.0, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Čeká u přechodu' },
+        { x: 6.0, z: 8.45, waitSec: 0.3, activity: 'wait', label: 'Čeká u přechodu a rozhlíží se' },
         { x: 6.0, z: -0.25, waitSec: 0.3, activity: 'walk', label: 'Přechází silnici' },
         { x: 17.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Jde do Paneláku B' },
-        { x: 17.5, z: -5.6, waitSec: 2.4, activity: 'shop', label: 'Doručuje poštu (Panelák B)' },
+        { x: 17.5, z: -5.6, waitSec: 2.4, activity: 'read', label: 'Třídí dopisy (Panelák B)' },
         { x: 17.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Pokračuje k Paneláku A' },
         { x: -9.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Jde do Paneláku A' },
-        { x: -9.5, z: -5.6, waitSec: 2.4, activity: 'shop', label: 'Doručuje poštu (Panelák A)' },
+        { x: -9.5, z: -5.6, waitSec: 2.4, activity: 'read', label: 'Kontroluje poštu (Panelák A)' },
         { x: -9.5, z: -0.25, waitSec: 0.2, activity: 'walk', label: 'Jde na jih' },
-        { x: -6.0, z: -0.25, waitSec: 0.3, activity: 'walk', label: 'Čeká u přechodu' },
+        { x: -6.0, z: -0.25, waitSec: 0.3, activity: 'wait', label: 'Čeká u přechodu a rozhlíží se' },
         { x: -6.0, z: 8.45, waitSec: 0.3, activity: 'walk', label: 'Přechází silnici' },
         { x: -12.5, z: 8.45, waitSec: 0.2, activity: 'walk', label: 'Jde do Paneláku C' },
-        { x: -12.5, z: 12.6, waitSec: 2.4, activity: 'shop', label: 'Doručuje poštu (Panelák C)' },
+        { x: -12.5, z: 12.6, waitSec: 2.4, activity: 'read', label: 'Třídí dopisy (Panelák C)' },
         { x: -12.5, z: 8.45, waitSec: 0.2, activity: 'walk', label: 'Jde k Paneláku D' },
       ],
     },
@@ -581,10 +581,10 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Obchůzka sídliště',
       waypoints: [
-        { x: -13.2, z: -0.25, waitSec: 2.6, activity: 'rest', label: 'Kontroluje osvětlení u A' },
-        { x: -3.5, z: -0.25, waitSec: 2.6, activity: 'rest', label: 'Kontroluje lavičku' },
+        { x: -13.2, z: -0.25, waitSec: 2.6, activity: 'inspect', label: 'Kontroluje osvětlení u A' },
+        { x: -3.5, z: -0.25, waitSec: 2.6, activity: 'inspect', label: 'Kontroluje lavičku' },
         { x: 4.5, z: -0.25, waitSec: 2.4, activity: 'walk', label: 'Uklízí před Pekárnou' },
-        { x: 14.5, z: -0.25, waitSec: 2.8, activity: 'rest', label: 'Kontroluje zastávku MHD' },
+        { x: 14.5, z: -0.25, waitSec: 2.8, activity: 'inspect', label: 'Kontroluje zastávku MHD' },
       ],
     },
     // 11. Newspaper seller — a fixed kiosk routine with subtle hand-to-hand gestures.
