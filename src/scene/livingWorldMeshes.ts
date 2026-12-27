@@ -702,6 +702,39 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       cover.position.set(0, 0, 0.012);
       paperGroup.add(cover);
       armR.handAnchor.add(paperGroup);
+    } else if (npc.role === 'Student') {
+      // Small handheld phone with a cool emissive screen, held close to the chest.
+      const phone = new THREE.Group();
+      phone.position.set(0.005, -0.018, 0.035);
+      phone.rotation.set(-0.12, 0, -0.08);
+      const handset = new THREE.Mesh(
+        tGeo(makeChamferBox(0.072, 0.125, 0.014, 0.008)),
+        lpMat({ color: 0x202832, roughness: 0.38, metalness: 0.18 })
+      );
+      phone.add(handset);
+      const screen = new THREE.Mesh(
+        tGeo(new THREE.PlaneGeometry(0.056, 0.096)),
+        lpMat({ color: 0x6abbd3, emissive: 0x277b9a, emissiveIntensity: 0.55, roughness: 0.3 })
+      );
+      screen.position.z = 0.008;
+      phone.add(screen);
+      armR.handAnchor.add(phone);
+    } else if (npc.role === 'Pošták') {
+      // A folded delivery envelope gives the postman a recognisable hand prop.
+      const envelope = new THREE.Group();
+      envelope.position.set(0.004, -0.024, 0.035);
+      const paper = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.14, 0.10, 0.008)),
+        lpMat({ color: 0xe9dfc9, roughness: 0.94 })
+      );
+      envelope.add(paper);
+      const flap = new THREE.Mesh(
+        tGeo(new THREE.PlaneGeometry(0.12, 0.035)),
+        lpMat({ color: 0xb9a98c, roughness: 0.9, side: THREE.DoubleSide })
+      );
+      flap.position.set(0, 0.022, 0.005);
+      envelope.add(flap);
+      armR.handAnchor.add(envelope);
     }
 
     // Walking cane for Důchodkyně in right hand
@@ -1766,6 +1799,48 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
             v.leftElbow.rotation.x = -0.22 - offer * 0.22;
             v.headPivot.rotation.x = 0.035 + Math.max(0, Math.sin(t * 0.35 + i)) * 0.09;
             v.torso.rotation.z = gesture * 0.018;
+          } else if (npc.activity === 'phone') {
+            // Student checks messages, thumb taps, then briefly looks back at the plaza.
+            const tap = Math.max(0, Math.sin(t * 2.8 + i));
+            v.rightShoulder.rotation.x = -0.52 - tap * 0.09;
+            v.rightShoulder.rotation.z = 0.14;
+            v.rightElbow.rotation.x = -0.98;
+            v.headPivot.rotation.x = -0.12 + Math.sin(t * 0.72 + i) * 0.035;
+            v.headPivot.rotation.y = Math.sin(t * 0.42 + i * 2.0) * 0.08;
+            v.leftShoulder.rotation.x = -0.12;
+            v.leftElbow.rotation.x = -0.34;
+          } else if (npc.activity === 'read') {
+            // Postman lowers his gaze to the envelope and sorts a letter with the left hand.
+            const sort = Math.max(0, Math.sin(t * 0.9 + i * 1.2));
+            v.rightShoulder.rotation.x = -0.62;
+            v.rightElbow.rotation.x = -0.88;
+            v.leftShoulder.rotation.x = -0.18 - sort * 0.16;
+            v.leftElbow.rotation.x = -0.30 - sort * 0.18;
+            v.headPivot.rotation.x = 0.16 + sort * 0.025;
+            v.torso.rotation.x = 0.03;
+          } else if (npc.activity === 'inspect') {
+            // Maintenance rounds: lean in, inspect a fixture, then straighten and look around.
+            const inspect = Math.max(0, Math.sin(t * 0.56 + i * 1.1));
+            v.torso.rotation.x = 0.06 + inspect * 0.18;
+            v.torso.rotation.y = Math.sin(t * 0.44 + i) * 0.045;
+            v.leftShoulder.rotation.x = -0.28 - inspect * 0.38;
+            v.leftElbow.rotation.x = -0.22 - inspect * 0.26;
+            v.rightShoulder.rotation.x = -0.18 - inspect * 0.16;
+            v.rightElbow.rotation.x = -0.42;
+            v.headPivot.rotation.x = 0.08 + inspect * 0.08;
+            v.headPivot.rotation.y = Math.sin(t * 0.36 + i * 2) * 0.18;
+          } else if (npc.activity === 'wait') {
+            // Waiting at a crossing: small weight shifts and deliberate left/right traffic checks.
+            const shift = Math.sin(t * 0.62 + i * 1.5);
+            v.body.rotation.z = shift * 0.026;
+            v.torso.rotation.y = shift * 0.035;
+            v.headPivot.rotation.y = Math.sin(t * 0.43 + i * 2.3) * 0.34;
+            v.leftShoulder.rotation.x = -0.04;
+            v.rightShoulder.rotation.x = -0.04;
+            v.leftElbow.rotation.x = -0.18;
+            v.rightElbow.rotation.x = -0.18;
+            v.leftHip.rotation.x = shift * 0.025;
+            v.rightHip.rotation.x = -shift * 0.025;
           }
         }
         v.root.updateMatrixWorld(true);
