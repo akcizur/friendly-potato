@@ -4,7 +4,7 @@ import { createInitialLivingWorld, stepLivingWorld } from './livingWorld';
 
 test('living world spawns exact requested entity counts', () => {
   const world = createInitialLivingWorld();
-  assert.equal(world.npcs.length, 10, 'expected 10 NPCs');
+  assert.equal(world.npcs.length, 11, 'expected 11 NPCs including the newspaper seller');
   assert.equal(world.npcs.filter((n) => n.hasDog).length, 2, 'expected 2 NPCs with dogs');
   assert.equal(world.dogs.length, 2, 'expected 2 dogs');
   assert.equal(world.cars.length, 4, 'expected 4 cars');
