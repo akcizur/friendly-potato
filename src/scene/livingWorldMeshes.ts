@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LivingWorldState } from '../core/livingWorld';
 import type { CombatSystemState } from '../core/combatRagdoll';
 import { patchPbrMaterial } from './shaderEnhancements';
+import { createBitmapPaletteMaterial, createBitmapPaletteTexture } from './bitmapMaterials';
 
 interface NpcVisual {
   root: THREE.Group;
@@ -290,6 +291,53 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
   const brassMat = lpMat({ color: 0xe4b54a, roughness: 0.44, metalness: 0.55 });
   const caneMat = lpMat({ color: 0x624026, roughness: 0.76, metalness: 0.0 });
   const scarfColors = [0xc9493b, 0xdda13d, 0x3b768c, 0x628055, 0x9b5a78];
+
+  // Shared 64×96 indexed-colour newspaper bitmap used by the seller and kiosk.
+  const newspaperTexture = createBitmapPaletteTexture(
+    'newspaper',
+    (ctx, p) => {
+      ctx.fillStyle = p.paper;
+      ctx.fillRect(0, 0, 64, 96);
+      ctx.fillStyle = p.ink;
+      ctx.fillRect(2, 2, 60, 12);
+      ctx.fillStyle = p.highlight;
+      ctx.font = 'bold 8px monospace';
+      ctx.fillText('NOVINY', 6, 11);
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(2, 16, 60, 3);
+      ctx.fillStyle = p.shadow;
+      ctx.fillRect(4, 23, 24, 16);
+      ctx.fillStyle = p.mid;
+      ctx.fillRect(6, 25, 20, 12);
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(8, 28, 5, 5);
+      ctx.fillStyle = p.ink;
+      for (let row = 0; row < 7; row++) {
+        const y = 44 + row * 6;
+        ctx.fillRect(4, y, 25 + (row % 3) * 4, 2);
+        ctx.fillRect(35, y, 24 - (row % 2) * 5, 2);
+      }
+      ctx.fillStyle = p.warning;
+      ctx.fillRect(4, 88, 56, 4);
+      ctx.fillStyle = p.ink;
+      ctx.fillRect(7, 85, 20, 2);
+      ctx.fillRect(34, 85, 23, 2);
+    },
+    { width: 64, height: 96 }
+  );
+  textures.push(newspaperTexture);
+  const newspaperMat = tMat(
+    createBitmapPaletteMaterial(newspaperTexture, {
+      side: THREE.DoubleSide,
+      roughness: 0.96,
+    })
+  );
+  const newspaperPaperMat = lpMat({ color: 0xe7ddc5, roughness: 0.96, metalness: 0 });
+
+  const kioskWoodMat = lpMat({ color: 0x5b4632, roughness: 0.9, metalness: 0 });
+  const kioskTrimMat = lpMat({ color: 0x292c30, roughness: 0.78, metalness: 0.12 });
+  const kioskAwningMat = lpMat({ color: 0x993c32, roughness: 0.86 });
+
 
   const tireMat = lpMat({ color: 0x22262d, roughness: 0.92, metalness: 0.0 }, carRim);
   const rimMat = lpMat({ color: 0xdbe2ea, roughness: 0.44, metalness: 0.52 }, carRim);
@@ -642,6 +690,19 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     const armL = makeArm(-1);
     const armR = makeArm(1);
 
+    // The newspaper seller holds a tiny printed broadsheet in his right hand.
+    if (npc.role === 'Prodejce novin') {
+      const paperGroup = new THREE.Group();
+      paperGroup.position.set(0.005, -0.018, 0.045);
+      paperGroup.rotation.set(-0.16, 0, -0.12);
+      const foldedSheet = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.245, 0.325, 0.022)), newspaperPaperMat);
+      paperGroup.add(foldedSheet);
+      const cover = new THREE.Mesh(tGeo(new THREE.PlaneGeometry(0.225, 0.305)), newspaperMat);
+      cover.position.set(0, 0, 0.012);
+      paperGroup.add(cover);
+      armR.handAnchor.add(paperGroup);
+    }
+
     // Walking cane for Důchodkyně in right hand
     if (npc.role === 'Důchodkyně' && !npc.hasDog) {
       const cane = new THREE.Group();
@@ -723,7 +784,56 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     });
   }
 
-  // --- 2. Build 2 faceted low-poly dogs + curved sagging leashes ---
+  // --- 2. Period newspaper kiosk at the north-west promenade ---
+  // Its footprint is mirrored by WORLD_PROP_BOXES in core/locomotion.ts.
+  const newsKiosk = new THREE.Group();
+  newsKiosk.name = 'NewspaperKiosk';
+  const kioskBody = new THREE.Mesh(
+    tGeo(new THREE.BoxGeometry(0.98, 1.28, 0.62)),
+    kioskWoodMat
+  );
+  kioskBody.position.set(0, 0.72, 0);
+  kioskBody.castShadow = true;
+  kioskBody.receiveShadow = true;
+  newsKiosk.add(kioskBody);
+
+  const kioskBase = new THREE.Mesh(
+    tGeo(new THREE.BoxGeometry(1.08, 0.12, 0.7)),
+    kioskTrimMat
+  );
+  kioskBase.position.set(0, 0.12, 0);
+  kioskBase.castShadow = true;
+  newsKiosk.add(kioskBase);
+
+  const kioskHeader = new THREE.Mesh(
+    tGeo(new THREE.BoxGeometry(1.06, 0.22, 0.68)),
+    kioskAwningMat
+  );
+  kioskHeader.position.set(0, 1.43, 0);
+  kioskHeader.castShadow = true;
+  newsKiosk.add(kioskHeader);
+
+  const kioskSign = new THREE.Mesh(
+    tGeo(new THREE.PlaneGeometry(0.78, 0.17)),
+    newspaperMat
+  );
+  kioskSign.position.set(0, 1.43, 0.346);
+  newsKiosk.add(kioskSign);
+
+  // Visible stacks along the front counter; all pieces sit above the counter plane.
+  for (let stack = 0; stack < 3; stack++) {
+    const pile = new THREE.Mesh(
+      tGeo(new THREE.BoxGeometry(0.20, 0.045, 0.24)),
+      newspaperPaperMat
+    );
+    pile.position.set(-0.28 + stack * 0.28, 1.06 + (stack % 2) * 0.025, 0.34);
+    pile.rotation.y = (stack - 1) * 0.08;
+    newsKiosk.add(pile);
+  }
+  newsKiosk.position.set(-21.0, 0.08, -0.25);
+  root.add(newsKiosk);
+
+  // --- 3. Build 2 faceted low-poly dogs + curved sagging leashes ---
   const dogVisuals: DogVisual[] = [];
   const dogTorsoGeo = tGeo(new THREE.CylinderGeometry(0.105, 0.132, 0.44, 6));
   dogTorsoGeo.rotateX(Math.PI / 2);
@@ -1391,6 +1501,36 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
           v.rightShoulder.rotation.x = npc.hasDog ? -0.48 : -0.02;
           v.rightShoulder.rotation.z = 0.08;
           v.rightElbow.rotation.x = npc.hasDog ? -0.55 : -0.22;
+
+          // Situation-specific micro-actions layered over the shared breathing idle.
+          // Each activity has its own rhythm so parked NPCs do not look duplicated.
+          const gesture = Math.sin(t * 1.1 + i * 1.73);
+          if (npc.activity === 'chat') {
+            v.torso.rotation.y = gesture * 0.075;
+            v.leftShoulder.rotation.x = -0.28 + Math.max(0, gesture) * 0.38;
+            v.leftElbow.rotation.x = -0.32 - Math.max(0, gesture) * 0.24;
+            v.headPivot.rotation.y += Math.sin(t * 0.72 + i) * 0.06;
+          } else if (npc.activity === 'shop') {
+            const reach = Math.max(0, Math.sin(t * 0.72 + i * 2.4));
+            v.rightShoulder.rotation.x = -0.24 - reach * 0.58;
+            v.rightElbow.rotation.x = -0.28 - reach * 0.52;
+            v.torso.rotation.x = breath * 0.02 + reach * 0.035;
+            v.headPivot.rotation.x = 0.04 + reach * 0.06;
+          } else if (npc.activity === 'rest') {
+            const shift = Math.sin(t * 0.46 + i * 1.9);
+            v.body.rotation.z = shift * 0.032;
+            v.leftShoulder.rotation.z = -0.08 - Math.max(0, shift) * 0.08;
+            v.headPivot.rotation.x = 0.02 + Math.max(0, Math.sin(t * 0.31 + i)) * 0.075;
+          } else if (npc.activity === 'sell_newspapers') {
+            const offer = Math.max(0, Math.sin(t * 0.58 + i * 0.8));
+            v.rightShoulder.rotation.x = -0.72 - offer * 0.12;
+            v.rightShoulder.rotation.z = 0.14;
+            v.rightElbow.rotation.x = -0.62 - offer * 0.08;
+            v.leftShoulder.rotation.x = -0.08 - offer * 0.36;
+            v.leftElbow.rotation.x = -0.22 - offer * 0.22;
+            v.headPivot.rotation.x = 0.035 + Math.max(0, Math.sin(t * 0.35 + i)) * 0.09;
+            v.torso.rotation.z = gesture * 0.018;
+          }
         }
         v.root.updateMatrixWorld(true);
       }
