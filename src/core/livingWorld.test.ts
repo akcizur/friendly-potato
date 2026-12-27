@@ -71,11 +71,17 @@ test('NPC daily routes expose distinct contextual animation states', () => {
   const student = world.npcs.find((npc) => npc.role === 'Student');
   const postman = world.npcs.find((npc) => npc.role === 'Pošták');
   const maintenance = world.npcs.find((npc) => npc.role === 'Údržbář');
+  const worker = world.npcs.find((npc) => npc.role === 'Dělník');
+  const pensioner = world.npcs.find((npc) => npc.role === 'Důchodkyně');
   const seller = world.npcs.find((npc) => npc.role === 'Prodejce novin');
 
   assert.ok(student?.waypoints.some((waypoint) => waypoint.activity === 'phone'));
   assert.ok(postman?.waypoints.some((waypoint) => waypoint.activity === 'read'));
   assert.ok(maintenance?.waypoints.some((waypoint) => waypoint.activity === 'inspect'));
+  assert.ok(maintenance?.waypoints.some((waypoint) => waypoint.activity === 'sweep'));
+  assert.ok(worker?.waypoints.some((waypoint) => waypoint.activity === 'smoke'));
+  assert.ok(pensioner?.waypoints.some((waypoint) => waypoint.activity === 'feed_pigeons'));
   assert.ok(postman?.waypoints.some((waypoint) => waypoint.activity === 'wait'));
   assert.equal(seller?.activity, 'sell_newspapers');
+  assert.equal(seller?.speed, 0, 'newspaper seller stays at his kiosk');
 });
