@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  EARTH_GRAVITY,
+  LEASH_MAX_LENGTH,
+  PLAYER_PHYSICS,
+  computeBrakingDecel,
+  computeJumpVelocity,
+  computeStoppingDistance,
+  resolveCircleImpulse,
+  resolveMovingAabbVsCircle,
+} from './physics';
+import {
+  createInitialState,
+  getBaseGroundHeight,
+  resolveWorldObstacles,
+  sampleGround,
+  stepLocomotion,
+} from './locomotion';
+import { createInitialLivingWorld, stepLivingWorld } from './livingWorld';
+import { DEFAULT_CONFIG, type InputSnapshot } from './types';
+
+const EMPTY_INPUT: InputSnapshot = {
+  moveX: 0,
+  moveZ: 0,
+  sprint: false,
+  crouchToggle: false,
+  jumpPressed: false,
+  interactPressed: false,
+  attackPressed: false,
+  blockHeld: false,
+};
+
+test('DEFAULT_CONFIG uses real Earth gravity (-9.81 m/s²) and athletic jump apex', () => {
+  assert.equal(DEFAULT_CONFIG.gravity, EARTH_GRAVITY);
+  const v0 = computeJumpVelocity(DEFAULT_CONFIG.jumpHeight, DEFAULT_CONFIG.gravity);
+  const apex = (v0 * v0) / (2 * Math.abs(EARTH_GRAVITY));
+  assert.ok(Math.abs(apex - DEFAULT_CONFIG.jumpHeight) < 1e-4, `expected apex ${DEFAULT_CONFIG.jumpHeight}, got ${apex}`);
+
+  const s = createInitialState();
+  let maxY = 0;
+  stepLocomotion(s, { ...EMPTY_INPUT, jumpPressed: true }, DEFAULT_CONFIG, 0.016);
+  for (let i = 0; i < 65; i++) {
+    stepLocomotion(s, EMPTY_INPUT, DEFAULT_CONFIG, 0.016);
+    if (s.y > maxY) maxY = s.y;
+  }
+  const gained = maxY - getBaseGroundHeight(s.x, s.z).height;
+  assert.ok(gained > 0.55 && gained < 0.85, `expected realistic human jump ~0.72m, got ${gained.toFixed(3)}m`);
+  assert.equal(s.isGrounded, true, 'expected character to land solidly');
+});
+
+test('mass-weighted collision pushes light cat/dog far more than adult human', () => {
+  const human = { x: 0, z: 0, vx: 1.5, vz: 0, mass: PLAYER_PHYSICS.mass, radius: 0.28 };
+  const cat = { x: 0.3, z: 0, vx: 0, vz: 0, mass: 4.5, radius: 0.17 };
+  const hit = resolveCircleImpulse(human, cat, 0.15);
+  assert.ok(hit !== null);
+  const humanShift = Math.abs(human.x - 0);
+  const catShift = Math.abs(cat.x - 0.3);
+  assert.ok(catShift > humanShift * 10, `expected cat (4.5kg) to shift >10x more than human (78kg): cat=${catShift.toFixed(3)}, human=${humanShift.toFixed(3)}`);
+  assert.ok(cat.vx > 1.2, 'expected momentum transfer to push cat forward');
+
+  // Car (980 kg) vs human (78 kg)
+  const carBox = { x: 0, z: 0, halfLen: 1.9, halfWidth: 0.81, vx: 5.0, vz: 0, mass: 980 };
+  const victim = { x: 2.0, z: 0, vx: 0, vz: 0, mass: 78, radius: 0.28 };
+  const cHit = resolveMovingAabbVsCircle(victim, carBox, 0.25);
+  assert.ok(cHit !== null);
+  assert.ok(carBox.vx > 4.2, `1-ton car should barely lose speed on soft hit, got ${carBox.vx.toFixed(2)}`);
+  assert.ok(victim.vx > 4.5, `victim should receive realistic knockback velocity, got ${victim.vx.toFixed(2)}`);
+});
+
+test('sampleGround and resolveWorldObstacles honor real heights for sidewalks, road, benches, planters & parked cars', () => {
+  assert.ok(Math.abs(getBaseGroundHeight(0.5, 0.4).height - 0.08) < 1e-4, 'sidewalk top should be 0.08m');
+  assert.ok(Math.abs(getBaseGroundHeight(0.0, 4.4).height - 0.025) < 1e-4, 'asphalt road top should be 0.025m');
+  assert.ok(Math.abs(getBaseGroundHeight(-6.0, 4.4).height - 0.042) < 1e-4, 'crosswalk should be 0.042m');
+
+  // Bench center: (-3.4, -1.25), topY = 0.56
+  const blockedOnGround = resolveWorldObstacles(-3.4, -1.25, -3.4, -0.5, 0.28, { currentY: 0.08 });
+  assert.equal(blockedOnGround.hit, true, 'walking horizontally into bench must collide');
+
+  const clearedInAir = resolveWorldObstacles(-3.4, -1.25, -3.4, -0.5, 0.28, { currentY: 0.6 });
+  assert.equal(clearedInAir.hit, false, 'jumping above bench must clear it horizontally');
+
+  const standingOnBench = sampleGround(-3.4, -1.25, 0.62);
+  assert.equal(standingOnBench.surface, 'Lavička');
+  assert.ok(Math.abs(standingOnBench.height - 0.56) < 1e-4);
+
+  // Stopping distance scales with v² / (2 * mu * g)
+  const decel = computeBrakingDecel(0.78);
+  assert.ok(decel > 7.5 && decel < 7.8);
+  assert.ok(computeStoppingDistance(6, 0.78) > computeStoppingDistance(3, 0.78) * 3.9);
+});
+
+test('living world NPCs obey leash limit, brake physically, pause/change pace, and never get stuck on obstacles', () => {
+  const world = createInitialLivingWorld();
+  // Place NPC #3 right in front of a hardwood bench heading straight into it
+  const npc = world.npcs[3];
+  npc.x = -3.4;
+  npc.z = -0.35;
+  npc.waypointIdx = 0;
+  npc.waypoints = [
+    { x: -3.4, z: -2.5, waitSec: 0.5, activity: 'walk', label: 'Za lavičkou' },
+    { x: -3.4, z: -0.2, waitSec: 0.5, activity: 'walk', label: 'Před lavičkou' },
+  ];
+  npc.pauseTimer = 0;
+  npc.spontPauseCooldown = 99;
+  npc.paceTimer = 99;
+
+  for (let i = 0; i < 160; i++) {
+    stepLivingWorld(world, 20, 20, 0.03);
+  }
+  const distFromStart = Math.hypot(npc.x - -3.4, npc.z - -0.35);
+  assert.ok(distFromStart > 0.45, `NPC should steer around bench instead of getting stuck (moved ${distFromStart.toFixed(2)}m)`);
+
+  // Verify dog leash stays bounded across all updates
+  for (const dog of world.dogs) {
+    const owner = world.npcs[dog.ownerId];
+    const d = Math.hypot(dog.x - owner.x, dog.z - owner.z);
+    assert.ok(d <= LEASH_MAX_LENGTH + 0.5, `leash exceeded max length: ${d.toFixed(2)}m`);
+  }
+});

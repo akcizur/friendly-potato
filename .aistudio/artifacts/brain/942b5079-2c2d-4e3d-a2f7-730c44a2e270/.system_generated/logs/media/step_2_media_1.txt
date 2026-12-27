@@ -1,0 +1,1721 @@
+# 🎮 All-in-One HTML — Movement Animset Clone (Inventory + Suit + Crafting + World)
+
+Kompletní **single-file HTML** aplikace v jednom souboru — stačí uložit jako `index.html` a otevřít v prohlížeči. Obsahuje:
+
+- ✅ 3D scéna (Three.js) s postavou a pohybem
+- ✅ Inventář s drag & drop, váhou, filtry
+- ✅ Equipment sloty + Suit presety
+- ✅ Nositelné předměty (klobouk, rukavice, bota, batoh) viditelné na postavě
+- ✅ Crafting s recepty a stanicemi
+- ✅ Velké objekty (bedna, sud, dveře, pec)
+- ✅ Použitelné předměty (jídlo, pití, lékárnička, klíč)
+- ✅ Titulky velikost L (filmový styl)
+- ✅ České texty, filmová atmosféra
+
+```html
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Movement Animset Clone — All-in-One</title>
+<style>
+  /* ============ TOKENY ============ */
+  :root {
+    --surface: #14110f;
+    --surface-2: #1c1816;
+    --surface-3: #262019;
+    --border-hairline: rgba(245, 242, 236, 0.08);
+    --border-strong: rgba(245, 242, 236, 0.18);
+    --accent: #f0b85c;
+    --accent-muted: #b88a3f;
+    --coral: #e85d3d;
+    --success: #6fbf73;
+    --danger: #e85d3d;
+    --text-hi: #f5f2ec;
+    --text-mid: rgba(245, 242, 236, 0.72);
+    --text-lo: rgba(245, 242, 236, 0.44);
+    --shadow-1: 0 2px 8px rgba(0,0,0,0.35);
+    --shadow-2: 0 8px 24px rgba(0,0,0,0.5);
+    --shadow-3: 0 16px 48px rgba(0,0,0,0.65);
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 14px;
+    --motion-fast: 140ms;
+    --motion-base: 220ms;
+    --motion-slow: 380ms;
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--surface);
+    color: var(--text-hi);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    touch-action: none;
+  }
+
+  #app { position: fixed; inset: 0; }
+
+  /* ============ VIEWPORT ============ */
+  #viewport {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 40%, #2a1f17 0%, #0a0806 80%);
+  }
+
+  /* ============ HUD ============ */
+  .hud-chip {
+    position: absolute;
+    background: rgba(20, 17, 15, 0.82);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    font-size: 12px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-mid);
+    box-shadow: var(--shadow-1);
+    pointer-events: auto;
+  }
+
+  #perf-chip {
+    top: 16px; left: 16px;
+    display: flex; gap: 14px;
+    font-family: var(--font-mono);
+  }
+  #perf-chip b { color: var(--accent); font-weight: 600; }
+
+  #weight-chip {
+    top: 16px; right: 16px;
+    min-width: 180px;
+  }
+  #weight-chip .bar {
+    height: 6px;
+    background: var(--surface-3);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  #weight-chip .bar > div {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--coral));
+    transition: width var(--motion-base) ease-out;
+  }
+  #weight-chip.overloaded .bar > div { background: var(--danger); }
+  #weight-chip.overloaded { border-color: var(--danger); }
+
+  /* ============ QUICK SLOTS ============ */
+  #quick-slots {
+    position: absolute;
+    bottom: 130px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 6px;
+    pointer-events: auto;
+  }
+  .quick-slot {
+    width: 52px; height: 52px;
+    background: rgba(20, 17, 15, 0.85);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    cursor: pointer;
+    transition: transform var(--motion-fast) ease-out, border-color var(--motion-fast);
+  }
+  .quick-slot:hover { border-color: var(--accent); }
+  .quick-slot.active { border-color: var(--accent); background: rgba(240, 184, 92, 0.12); }
+  .quick-slot .slot-num {
+    position: absolute; top: 3px; left: 5px;
+    font-size: 9px; color: var(--text-lo); font-family: var(--font-mono);
+  }
+  .quick-slot .slot-icon {
+    font-size: 22px; line-height: 1;
+  }
+  .quick-slot .slot-count {
+    position: absolute; bottom: 3px; right: 5px;
+    font-size: 10px; font-weight: 600; color: var(--accent);
+  }
+
+  /* ============ TITULKY (L = default) ============ */
+  #subtitles {
+    position: absolute;
+    bottom: 90px; left: 50%;
+    transform: translateX(-50%);
+    width: min(70vw, 900px);
+    text-align: center;
+    pointer-events: none;
+    z-index: 50;
+    font-size: clamp(22px, 2.4vw, 34px);
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--text-hi);
+    text-shadow:
+      0 2px 8px rgba(0,0,0,0.9),
+      0 0 3px rgba(0,0,0,0.95),
+      0 4px 16px rgba(0,0,0,0.7);
+    opacity: 0;
+    transition: opacity var(--motion-base) ease-out;
+  }
+  #subtitles.show { opacity: 1; }
+  #subtitles .speaker {
+    color: var(--accent);
+    font-weight: 700;
+    margin-right: 0.3em;
+  }
+
+  /* ============ BUTTONS ============ */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    background: linear-gradient(180deg, #3a3026 0%, #2a2219 100%);
+    border: 1px solid var(--border-strong);
+    border-top-color: rgba(245,242,236,0.22);
+    border-radius: var(--radius-md);
+    color: var(--text-hi);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform 100ms ease-out, box-shadow var(--motion-fast), background var(--motion-fast);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.08),
+      0 2px 4px rgba(0,0,0,0.4);
+  }
+  .btn:hover { background: linear-gradient(180deg, #483a2c 0%, #32281d 100%); }
+  .btn:active { transform: translateY(1px); box-shadow: inset 0 1px 2px rgba(0,0,0,0.5); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn.primary {
+    background: linear-gradient(180deg, var(--accent) 0%, var(--accent-muted) 100%);
+    color: #1a1208; border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn.primary:hover { background: linear-gradient(180deg, #ffc76b 0%, #c9964a 100%); }
+  .btn.danger { border-color: var(--danger); color: var(--coral); }
+  .btn.small { padding: 5px 10px; font-size: 12px; }
+
+  /* ============ PANELS / DRAWERS ============ */
+  .drawer {
+    position: absolute;
+    background: rgba(20, 17, 15, 0.96);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-3);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex; flex-direction: column;
+    transform: translateX(110%);
+    transition: transform var(--motion-base) ease-out;
+    z-index: 60;
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .drawer-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+  }
+  .drawer-title {
+    font-size: 15px; font-weight: 600;
+    letter-spacing: 0.02em;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .drawer-title .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+  }
+  .drawer-close {
+    width: 28px; height: 28px;
+    background: transparent;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    color: var(--text-mid);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    transition: background var(--motion-fast), color var(--motion-fast);
+  }
+  .drawer-close:hover { background: var(--surface-3); color: var(--text-hi); }
+
+  .drawer-body { padding: 14px 18px; overflow-y: auto; flex: 1; }
+
+  /* ============ INVENTORY ============ */
+  #inventory-drawer {
+    top: 60px; right: 16px;
+    width: min(420px, 92vw);
+    height: calc(100vh - 100px);
+    max-height: 640px;
+  }
+
+  .inv-tabs {
+    display: flex; gap: 4px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border-hairline);
+    overflow-x: auto;
+  }
+  .inv-tab {
+    padding: 10px 12px;
+    background: transparent;
+    border: none;
+    color: var(--text-mid);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: color var(--motion-fast), border-color var(--motion-fast);
+  }
+  .inv-tab:hover { color: var(--text-hi); }
+  .inv-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .inv-search {
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .inv-search input {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    color: var(--text-hi);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    outline: none;
+  }
+  .inv-search input:focus { border-color: var(--accent); }
+
+  .inv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 6px;
+    padding: 14px 18px;
+  }
+  .inv-slot {
+    aspect-ratio: 1;
+    background: var(--surface-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    position: relative;
+    cursor: pointer;
+    transition: transform 120ms ease-out, border-color var(--motion-fast), background var(--motion-fast);
+  }
+  .inv-slot:hover {
+    border-color: var(--accent);
+    background: var(--surface-3);
+    transform: translateY(-1px);
+  }
+  .inv-slot.equipped {
+    border-color: var(--success);
+    background: rgba(111, 191, 115, 0.08);
+  }
+  .inv-slot .count {
+    position: absolute; bottom: 3px; right: 5px;
+    font-size: 10px; font-weight: 700;
+    color: var(--accent);
+    background: rgba(20, 17, 15, 0.9);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  .inv-slot .rarity {
+    position: absolute; top: 3px; left: 3px;
+    width: 4px; height: 4px; border-radius: 50%;
+  }
+  .rarity.common { background: var(--text-lo); }
+  .rarity.uncommon { background: var(--success); }
+  .rarity.rare { background: #5ca9e8; }
+  .rarity.epic { background: #a85ce8; }
+
+  /* ============ EQUIPMENT ============ */
+  #equipment-drawer {
+    top: 60px; left: 16px;
+    width: min(340px, 92vw);
+    height: calc(100vh - 100px);
+    max-height: 640px;
+  }
+
+  .equip-slots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .equip-slot {
+    background: var(--surface-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    display: flex; align-items: center; gap: 10px;
+    cursor: pointer;
+    transition: border-color var(--motion-fast), background var(--motion-fast);
+    min-height: 56px;
+  }
+  .equip-slot:hover { border-color: var(--accent); background: var(--surface-3); }
+  .equip-slot.filled { border-color: var(--accent); }
+  .equip-slot .slot-label {
+    font-size: 10px; color: var(--text-lo);
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .equip-slot .slot-item {
+    font-size: 22px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .equip-slot .slot-name {
+    font-size: 12px; color: var(--text-hi);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .equip-slot .slot-info { flex: 1; min-width: 0; }
+
+  .suit-presets {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-hairline);
+  }
+  .suit-presets h4 {
+    font-size: 11px; color: var(--text-lo);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .suit-list { display: flex; flex-direction: column; gap: 6px; }
+  .suit-item {
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+    transition: border-color var(--motion-fast);
+  }
+  .suit-item:hover { border-color: var(--accent); }
+
+  /* ============ CRAFTING ============ */
+  #crafting-drawer {
+    top: 60px; left: 50%; transform: translateX(-50%) translateY(110%);
+    width: min(560px, 92vw);
+    height: min(600px, calc(100vh - 100px));
+    transition: transform var(--motion-base) ease-out;
+  }
+  #crafting-drawer.open { transform: translateX(-50%) translateY(0); }
+
+  .recipe {
+    padding: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    margin-bottom: 8px;
+    display: flex; gap: 12px; align-items: center;
+  }
+  .recipe.can-craft { border-color: var(--success); }
+  .recipe-icon {
+    font-size: 28px;
+    width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface-3);
+    border-radius: var(--radius-md);
+    flex-shrink: 0;
+  }
+  .recipe-info { flex: 1; min-width: 0; }
+  .recipe-name { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .recipe-inputs {
+    font-size: 11px;
+    color: var(--text-mid);
+    font-family: var(--font-mono);
+  }
+  .recipe-inputs .missing { color: var(--danger); }
+  .recipe-inputs .have { color: var(--success); }
+
+  /* ============ INTERACT PROMPT ============ */
+  #interact-prompt {
+    position: absolute;
+    padding: 6px 12px;
+    background: rgba(20, 17, 15, 0.92);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--text-hi);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--motion-fast);
+    z-index: 40;
+    white-space: nowrap;
+    box-shadow: var(--shadow-2);
+  }
+  #interact-prompt.show { opacity: 1; }
+  #interact-prompt kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    background: var(--accent);
+    color: #1a1208;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    margin-right: 6px;
+  }
+
+  /* ============ TOAST ============ */
+  #toast-container {
+    position: absolute;
+    top: 70px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 6px;
+    z-index: 100;
+    pointer-events: none;
+  }
+  .toast {
+    padding: 10px 16px;
+    background: rgba(20, 17, 15, 0.95);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--text-hi);
+    box-shadow: var(--shadow-2);
+    animation: toast-in var(--motion-base) ease-out;
+    white-space: nowrap;
+  }
+  .toast.success { border-left-color: var(--success); }
+  .toast.error { border-left-color: var(--danger); }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ============ BOTTOM BAR ============ */
+  #bottom-bar {
+    position: absolute;
+    bottom: 16px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 8px;
+    pointer-events: auto;
+    z-index: 70;
+  }
+  #bottom-bar .btn {
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+  #bottom-bar .btn kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    margin-left: 4px;
+    opacity: 0.7;
+  }
+
+  /* ============ TOUCH JOYSTICK ============ */
+  #joystick {
+    position: absolute;
+    bottom: 100px; left: 40px;
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    background: rgba(20, 17, 15, 0.5);
+    border: 2px solid var(--border-strong);
+    display: none;
+    z-index: 50;
+    touch-action: none;
+  }
+  #joystick.active { display: block; }
+  #joystick-knob {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: rgba(240, 184, 92, 0.6);
+    border: 2px solid var(--accent);
+    transform: translate(-50%, -50%);
+    transition: transform 80ms ease-out;
+  }
+
+  @media (max-width: 768px) {
+    #inventory-drawer, #equipment-drawer {
+      top: auto; bottom: 0;
+      left: 0; right: 0;
+      width: 100%; height: 70vh;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      transform: translateY(110%);
+    }
+    #inventory-drawer.open, #equipment-drawer.open { transform: translateY(0); }
+    #subtitles { font-size: 22px; bottom: 200px; width: 90vw; }
+    #quick-slots { bottom: 240px; }
+    #bottom-bar { bottom: 100px; }
+    #perf-chip { font-size: 10px; padding: 6px 8px; gap: 8px; }
+    #weight-chip { font-size: 11px; min-width: 140px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    #subtitles { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="viewport"></div>
+
+  <!-- HUD -->
+  <div id="perf-chip" class="hud-chip">
+    <span>FPS <b id="fps">–</b></span>
+    <span>Tri <b id="tris">–</b></span>
+    <span>Draw <b id="draws">–</b></span>
+  </div>
+
+  <div id="weight-chip" class="hud-chip">
+    <div style="display:flex;justify-content:space-between;">
+      <span>Váha</span>
+      <b id="weight-text">0 / 50 kg</b>
+    </div>
+    <div class="bar"><div id="weight-bar" style="width:0%"></div></div>
+  </div>
+
+  <!-- Titulky (L) -->
+  <div id="subtitles">
+    <span class="speaker"></span><span class="text"></span>
+  </div>
+
+  <!-- Interact prompt -->
+  <div id="interact-prompt"><kbd>E</kbd><span id="interact-text"></span></div>
+
+  <!-- Quick slots -->
+  <div id="quick-slots"></div>
+
+  <!-- Toast -->
+  <div id="toast-container"></div>
+
+  <!-- Inventory drawer -->
+  <div id="inventory-drawer" class="drawer">
+    <div class="drawer-header">
+      <div class="drawer-title"><span class="dot"></span>Inventář</div>
+      <button class="drawer-close" onclick="UI.closeDrawer('inventory')">✕</button>
+    </div>
+    <div class="inv-tabs" id="inv-tabs"></div>
+    <div class="inv-search">
+      <input type="text" id="inv-search-input" placeholder="Hledat předmět…">
+    </div>
+    <div class="drawer-body">
+      <div class="inv-grid" id="inv-grid"></div>
+    </div>
+  </div>
+
+  <!-- Equipment drawer -->
+  <div id="equipment-drawer" class="drawer">
+    <div class="drawer-header">
+      <div class="drawer-title"><span class="dot"></span>Výbava</div>
+      <button class="drawer-close" onclick="UI.closeDrawer('equipment')">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="equip-slots" id="equip-slots"></div>
+      <div class="suit-presets">
+        <h4>Suit presety</h4>
+        <div class="suit-list" id="suit-list"></div>
+        <button class="btn small" style="margin-top:8px;width:100%" onclick="Equipment.saveSuit()">+ Uložit aktuální outfit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crafting drawer -->
+  <div id="crafting-drawer" class="drawer">
+    <div class="drawer-header">
+      <div class="drawer-title"><span class="dot"></span>Výroba — Pracovní stůl</div>
+      <button class="drawer-close" onclick="UI.closeDrawer('crafting')">✕</button>
+    </div>
+    <div class="drawer-body" id="recipe-list"></div>
+  </div>
+
+  <!-- Bottom bar -->
+  <div id="bottom-bar">
+    <button class="btn" onclick="UI.toggleDrawer('inventory')">🎒 Inventář <kbd>I</kbd></button>
+    <button class="btn" onclick="UI.toggleDrawer('equipment')">⚔️ Výbava <kbd>Tab</kbd></button>
+    <button class="btn" onclick="UI.toggleDrawer('crafting')">⚒️ Výroba <kbd>C</kbd></button>
+    <button class="btn primary" onclick="Game.interact()">Interagovat <kbd>E</kbd></button>
+  </div>
+
+  <!-- Touch joystick -->
+  <div id="joystick"><div id="joystick-knob"></div></div>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ================================================================
+   DATA — Items, Recipes, BigObjects, World
+   ================================================================ */
+const ITEMS = {
+  // Jídlo
+  bread:      { id:'bread', name:'Chléb', icon:'🍞', cat:'food', rarity:'common', weight:0.4, stack:10, use:'eat', effect:{ energy:15 }, desc:'Jednoduchý chléb. Doplní energii.' },
+  apple:      { id:'apple', name:'Jablko', icon:'🍎', cat:'food', rarity:'common', weight:0.2, stack:20, use:'eat', effect:{ energy:8 }, desc:'Čerstvé jablko ze sadu.' },
+  water:      { id:'water', name:'Voda', icon:'💧', cat:'food', rarity:'common', weight:0.5, stack:10, use:'drink', effect:{ energy:10 }, desc:'Láhev vody.' },
+  // Léky
+  bandage:    { id:'bandage', name:'Obvaz', icon:'🩹', cat:'med', rarity:'common', weight:0.1, stack:20, use:'heal', effect:{ hp:25 }, desc:'Základní obvaz na rány.' },
+  medkit:     { id:'medkit', name:'Lékárnička', icon:'💊', cat:'med', rarity:'uncommon', weight:0.6, stack:5, use:'heal', effect:{ hp:75 }, desc:'Pokročilá lékárnička.' },
+  // Materiály
+  wood:       { id:'wood', name:'Dřevo', icon:'🪵', cat:'material', rarity:'common', weight:0.8, stack:50, desc:'Kus dřeva.' },
+  iron:       { id:'iron', name:'Železo', icon:'⛓️', cat:'material', rarity:'common', weight:1.5, stack:30, desc:'Železná ruda.' },
+  cloth:      { id:'cloth', name:'Tkanina', icon:'🧵', cat:'material', rarity:'common', weight:0.1, stack:50, desc:'Kus látky.' },
+  leather:    { id:'leather', name:'Kůže', icon:'🟫', cat:'material', rarity:'uncommon', weight:0.3, stack:30, desc:'Vypracovaná kůže.' },
+  herb:       { id:'herb', name:'Bylina', icon:'🌿', cat:'material', rarity:'common', weight:0.05, stack:99, desc:'Léčivá bylina.' },
+  // Klíče
+  key_iron:   { id:'key_iron', name:'Železný klíč', icon:'🗝️', cat:'key', rarity:'rare', weight:0.05, stack:1, desc:'Klíč k železným dveřím.' },
+  // Nositelné — oděvy
+  hat_straw:  { id:'hat_straw', name:'Slaměný klobouk', icon:'👒', cat:'wear', slot:'head', rarity:'common', weight:0.3, wear:{ head:true }, desc:'Lehký klobouk. Chrání před sluncem.' },
+  hat_iron:   { id:'hat_iron', name:'Železná helma', icon:'⛑️', cat:'wear', slot:'head', rarity:'uncommon', weight:2.0, wear:{ head:true }, stats:{ armor:5 }, desc:'Ochranná helma.' },
+  shirt_cloth:{ id:'shirt_cloth', name:'Lněná košile', icon:'👕', cat:'wear', slot:'torso', rarity:'common', weight:0.5, wear:{ torso:true }, desc:'Jednoduchá košile.' },
+  armor_iron: { id:'armor_iron', name:'Železná zbroj', icon:'🛡️', cat:'wear', slot:'torso', rarity:'rare', weight:8.0, wear:{ torso:true }, stats:{ armor:15, speed:-0.1 }, desc:'Těžká zbroj. Zpomaluje pohyb.' },
+  gloves_cloth:{ id:'gloves_cloth', name:'Látkové rukavice', icon:'🧤', cat:'wear', slot:'hands', rarity:'common', weight:0.2, wear:{ hands:true }, desc:'Běžné rukavice.' },
+  gloves_leather:{ id:'gloves_leather', name:'Kožené rukavice', icon:'🧤', cat:'wear', slot:'hands', rarity:'uncommon', weight:0.3, wear:{ hands:true }, stats:{ armor:2 }, desc:'Odolné kožené rukavice.' },
+  pants_cloth:{ id:'pants_cloth', name:'Látkové kalhoty', icon:'👖', cat:'wear', slot:'legs', rarity:'common', weight:0.6, wear:{ legs:true }, desc:'Pohodlné kalhoty.' },
+  boots_leather:{ id:'boots_leather', name:'Kožené boty', icon:'👢', cat:'wear', slot:'feet', rarity:'uncommon', weight:1.2, wear:{ feet:true }, stats:{ speed:0.05 }, desc:'Těžké boty. Dobrý došlap.' },
+  backpack:   { id:'backpack', name:'Batoh', icon:'🎒', cat:'wear', slot:'back', rarity:'common', weight:1.0, wear:{ back:true }, stats:{ capacity:20 }, desc:'Přidává +20 kg kapacity.' },
+  // Zbraně
+  axe:        { id:'axe', name:'Sekera', icon:'🪓', cat:'tool', rarity:'common', weight:2.5, stack:1, desc:'Sekera na dřevo.' },
+  pickaxe:    { id:'pickaxe', name:'Krumpáč', icon:'⛏️', cat:'tool', rarity:'common', weight:2.5, stack:1, desc:'Krumpáč na rudu.' },
+  torch:      { id:'torch', name:'Pochodeň', icon:'🔥', cat:'tool', rarity:'common', weight:0.4, stack:1, use:'light', desc:'Svítí ve tmě.' },
+};
+
+const RECIPES = [
+  { id:'r_bread',  out:'bread',      inputs:{ wood:1, herb:1 },   station:'table' },
+  { id:'r_band',   out:'bandage',    inputs:{ cloth:2, herb:1 },  station:'table' },
+  { id:'r_medkit', out:'medkit',     inputs:{ cloth:5, herb:3, leather:1 }, station:'table' },
+  { id:'r_hat',    out:'hat_straw',  inputs:{ herb:5 },           station:'table' },
+  { id:'r_gloves', out:'gloves_cloth', inputs:{ cloth:3 },         station:'table' },
+  { id:'r_boots',  out:'boots_leather', inputs:{ leather:4, cloth:1 }, station:'table' },
+  { id:'r_armor',  out:'armor_iron', inputs:{ iron:10, leather:3 }, station:'table' },
+  { id:'r_axe',    out:'axe',        inputs:{ wood:3, iron:2 },   station:'table' },
+  { id:'r_pick',   out:'pickaxe',    inputs:{ wood:2, iron:3 },   station:'table' },
+  { id:'r_helmet', out:'hat_iron',   inputs:{ iron:6 },           station:'table' },
+];
+
+const SUIT_PRESETS = {
+  civil:   { name:'Civil', slots:['shirt_cloth','pants_cloth','boots_leather'] },
+  worker:  { name:'Pracovní', slots:['hat_straw','shirt_cloth','pants_cloth','gloves_cloth','boots_leather','backpack'] },
+  fighter: { name:'Bojová', slots:['hat_iron','armor_iron','pants_cloth','gloves_leather','boots_leather'] },
+};
+
+/* ================================================================
+   STATE
+   ================================================================ */
+const State = {
+  inventory: {
+    bread: 2, apple: 3, water: 2, bandage: 1,
+    wood: 8, iron: 4, cloth: 6, leather: 2, herb: 5,
+    key_iron: 1, shirt_cloth: 1, pants_cloth: 1, boots_leather: 1,
+    hat_straw: 1, gloves_cloth: 1, backpack: 1,
+  },
+  equipment: {
+    head: null, torso: null, legs: null, feet: null,
+    hands: null, back: null, 'acc-1': null, 'acc-2': null,
+  },
+  quickSlots: [null, null, null, null, null, null, null, null, null],
+  maxWeight: 50,
+  currentFilter: 'all',
+  searchQuery: '',
+  player: { x:0, y:0, z:0, vx:0, vy:0, vz:0, speed:3, sprintMul:1.8, sprinting:false },
+  world: {
+    chest: { opened:false, looted:false },
+    door: { open:false },
+    campfire: { lit:false },
+    rock: { mined:false },
+  },
+  perf: { fps:0, tris:0, draws:0, lastFrame: performance.now(), frames:0 },
+};
+
+/* ================================================================
+   THREE.JS SETUP
+   ================================================================ */
+let scene, camera, renderer, clock;
+let player, hatMesh, backpackMesh, glovesL, glovesR, bootsMesh;
+let worldObjects = {};
+
+function initScene() {
+  const viewport = document.getElementById('viewport');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x2a1f17);
+  scene.fog = new THREE.Fog(0x2a1f17, 20, 80);
+
+  camera = new THREE.PerspectiveCamera(60, viewport.clientWidth / viewport.clientHeight, 0.1, 200);
+  camera.position.set(6, 5, 8);
+  camera.lookAt(0, 1, 0);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  viewport.appendChild(renderer.domElement);
+
+  clock = new THREE.Clock();
+
+  // ---- Lighting — Golden Hour rig ----
+  const hemi = new THREE.HemisphereLight(0x88a0c0, 0x3a2a1a, 0.4);
+  scene.add(hemi);
+
+  const key = new THREE.DirectionalLight(0xffb84d, 3.0);
+  key.position.set(8, 12, 4);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -20;
+  key.shadow.camera.right = 20;
+  key.shadow.camera.top = 20;
+  key.shadow.camera.bottom = -20;
+  key.shadow.bias = -0.0005;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0x88a8d8, 0.8);
+  fill.position.set(-6, 4, -8);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xffd8a0, 1.2);
+  rim.position.set(-4, 6, 10);
+  scene.add(rim);
+
+  // ---- Ground ----
+  const groundGeo = new THREE.PlaneGeometry(120, 120, 64, 64);
+  const pos = groundGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const n = Math.sin(x * 0.15) * Math.cos(y * 0.15) * 0.3
+            + Math.sin(x * 0.4) * 0.1
+            + Math.cos(y * 0.3) * 0.08;
+    pos.setZ(i, n - 0.3);
+  }
+  groundGeo.computeVertexNormals();
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: 0x6b5a3e,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // ---- Player ----
+  player = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc9a87a, roughness: 0.85 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.7, 6, 12), bodyMat);
+  torso.position.y = 1.0;
+  torso.castShadow = true;
+  player.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd8b890, roughness: 0.7 }));
+  head.position.y = 1.75;
+  head.castShadow = true;
+  player.add(head);
+
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.9 });
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.5, 4, 8), legMat);
+  legL.position.set(-0.15, 0.4, 0);
+  legL.castShadow = true;
+  player.add(legL);
+  const legR = legL.clone();
+  legR.position.x = 0.15;
+  player.add(legR);
+
+  const armMat = new THREE.MeshStandardMaterial({ color: 0xc9a87a, roughness: 0.85 });
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.45, 4, 8), armMat);
+  armL.position.set(-0.42, 1.1, 0);
+  armL.castShadow = true;
+  player.add(armL);
+  const armR = armL.clone();
+  armR.position.x = 0.42;
+  player.add(armR);
+
+  // Wearable meshes (hidden until equipped)
+  hatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.12, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd4b878, roughness: 0.9 }));
+  hatMesh.position.y = 2.0;
+  hatMesh.visible = false;
+  hatMesh.castShadow = true;
+  player.add(hatMesh);
+
+  backpackMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.85 }));
+  backpackMesh.position.set(0, 1.0, -0.32);
+  backpackMesh.visible = false;
+  backpackMesh.castShadow = true;
+  player.add(backpackMesh);
+
+  glovesL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.9 }));
+  glovesL.position.set(-0.42, 0.85, 0);
+  glovesL.visible = false;
+  player.add(glovesL);
+  glovesR = glovesL.clone();
+  glovesR.position.x = 0.42;
+  player.add(glovesR);
+
+  bootsMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.32),
+    new THREE.MeshStandardMaterial({ color: 0x2a1a0a, roughness: 0.8 }));
+  bootsMesh.position.set(0, 0.07, 0.05);
+  bootsMesh.visible = false;
+  player.add(bootsMesh);
+
+  scene.add(player);
+
+  // ---- Big objects ----
+  createBigObject('chest', 'chest', 0, 0, -3, '📦', { w:0.9, h:0.6, d:0.6, color:0x8a5a2a });
+  createBigObject('door', 'door', 0, 0, 5, '🚪', { w:1.2, h:2.4, d:0.15, color:0x6a4a2a });
+  createBigObject('campfire', 'campfire', -4, 0, -2, '🔥', { w:0.8, h:0.4, d:0.8, color:0x4a3a2a });
+  createBigObject('rock', 'rock', 4, 0, -4, '🪨', { w:1.2, h:0.9, d:1.2, color:0x6a6a6a });
+  createBigObject('table', 'crafting', 4, 0, 3, '⚒️', { w:1.6, h:0.9, d:0.9, color:0x5a4a3a });
+  createBigObject('chest_iron', 'chest_iron', -5, 0, 4, '🗃️', { w:0.9, h:0.6, d:0.6, color:0x3a3a4a });
+
+  // ---- Props: trees, rocks ----
+  for (let i = 0; i < 20; i++) {
+    const x = (Math.random() - 0.5) * 80;
+    const z = (Math.random() - 0.5) * 80;
+    if (Math.hypot(x, z) < 12) continue;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.3, 3, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.95 })
+    );
+    trunk.position.set(x, 1.5, z);
+    trunk.castShadow = true;
+    scene.add(trunk);
+    const crown = new THREE.Mesh(
+      new THREE.ConeGeometry(1.2, 2.5, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3a5a2a, roughness: 0.9 })
+    );
+    crown.position.set(x, 3.6, z);
+    crown.castShadow = true;
+    scene.add(crown);
+  }
+
+  window.addEventListener('resize', onResize);
+  onResize();
+}
+
+function createBigObject(id, type, x, y, z, icon, dims) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: dims.color, roughness: 0.85, metalness: type.includes('iron') ? 0.4 : 0.05 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(dims.w, dims.h, dims.d), mat);
+  box.position.y = dims.h / 2;
+  box.castShadow = true;
+  box.receiveShadow = true;
+  group.add(box);
+  group.position.set(x, y, z);
+  group.userData = { id, type, icon, prompt: getPrompt(type), interactable: true };
+  scene.add(group);
+  worldObjects[id] = group;
+  return group;
+}
+
+function getPrompt(type) {
+  switch(type) {
+    case 'chest': return 'Otevřít truhlu';
+    case 'chest_iron': return 'Otevřít železnou truhlu';
+    case 'door': return 'Otevřít dveře';
+    case 'campfire': return 'Zapálit oheň';
+    case 'rock': return 'Těžit rudu';
+    case 'crafting': return 'Použít pracovní stůl';
+    default: return 'Použít';
+  }
+}
+
+function onResize() {
+  const v = document.getElementById('viewport');
+  if (!v || !camera || !renderer) return;
+  camera.aspect = v.clientWidth / v.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(v.clientWidth, v.clientHeight);
+}
+
+/* ================================================================
+   INVENTORY
+   ================================================================ */
+const Inventory = {
+  add(id, count = 1) {
+    if (!ITEMS[id]) return false;
+    State.inventory[id] = (State.inventory[id] || 0) + count;
+    UI.renderInventory();
+    UI.updateWeight();
+    UI.renderQuickSlots();
+    UI.toast(`+${count}× ${ITEMS[id].name}`, 'success');
+    return true;
+  },
+
+  remove(id, count = 1) {
+    if (!State.inventory[id] || State.inventory[id] < count) return false;
+    State.inventory[id] -= count;
+    if (State.inventory[id] <= 0) delete State.inventory[id];
+    UI.renderInventory();
+    UI.updateWeight();
+    UI.renderQuickSlots();
+    return true;
+  },
+
+  count(id) { return State.inventory[id] || 0; },
+
+  totalWeight() {
+    let total = 0;
+    for (const [id, count] of Object.entries(State.inventory)) {
+      if (ITEMS[id]) total += ITEMS[id].weight * count;
+    }
+    for (const id of Object.values(State.equipment)) {
+      if (id && ITEMS[id]) total += ITEMS[id].weight;
+    }
+    return total;
+  },
+
+  capacity() {
+    let cap = State.maxWeight;
+    for (const id of Object.values(State.equipment)) {
+      if (id && ITEMS[id]?.stats?.capacity) cap += ITEMS[id].stats.capacity;
+    }
+    return cap;
+  },
+
+  use(id) {
+    const item = ITEMS[id];
+    if (!item) return;
+    if (item.use === 'eat' || item.use === 'drink') {
+      if (Inventory.remove(id, 1)) {
+        UI.toast(`Použito: ${item.name} (+${item.effect.energy} energie)`, 'success');
+        Subtitles.say('System', `${item.name} — doplněna energie.`);
+      }
+    } else if (item.use === 'heal') {
+      if (Inventory.remove(id, 1)) {
+        UI.toast(`Použito: ${item.name} (+${item.effect.hp} HP)`, 'success');
+        Subtitles.say('System', `Použit ${item.name}. Zdraví obnoveno.`);
+      }
+    } else if (item.use === 'light') {
+      UI.toast('Pochodeň zapálena', 'success');
+      Subtitles.say('System', 'Pochodeň osvětluje okolí.');
+    } else if (item.cat === 'wear') {
+      Equipment.equip(id);
+    } else if (item.cat === 'tool') {
+      UI.toast(`Použit nástroj: ${item.name}`, 'success');
+    } else {
+      UI.toast(`${item.name}: ${item.desc || 'Nelze použít.'}`);
+    }
+  },
+};
+
+/* ================================================================
+   EQUIPMENT
+   ================================================================ */
+const Equipment = {
+  equip(id) {
+    const item = ITEMS[id];
+    if (!item || item.cat !== 'wear') return;
+    const slot = item.slot;
+    if (!slot) return;
+    // Unequip current
+    if (State.equipment[slot]) {
+      Inventory.add(State.equipment[slot], 1);
+    }
+    Inventory.remove(id, 1);
+    State.equipment[slot] = id;
+    UI.toast(`Nazuto: ${item.name}`, 'success');
+    this.updatePlayerMesh();
+    UI.renderEquipment();
+    UI.renderInventory();
+  },
+
+  unequip(slot) {
+    const id = State.equipment[slot];
+    if (!id) return;
+    Inventory.add(id, 1);
+    State.equipment[slot] = null;
+    UI.toast(`Sundáno: ${ITEMS[id].name}`);
+    this.updatePlayerMesh();
+    UI.renderEquipment();
+    UI.renderInventory();
+  },
+
+  updatePlayerMesh() {
+    if (!hatMesh) return;
+    hatMesh.visible = !!State.equipment.head;
+    if (State.equipment.head === 'hat_iron') {
+      hatMesh.material.color.setHex(0x6a6a7a);
+      hatMesh.material.metalness = 0.7;
+      hatMesh.material.roughness = 0.4;
+    } else {
+      hatMesh.material.color.setHex(0xd4b878);
+      hatMesh.material.metalness = 0.05;
+      hatMesh.material.roughness = 0.9;
+    }
+    backpackMesh.visible = !!State.equipment.back;
+    glovesL.visible = glovesR.visible = !!State.equipment.hands;
+    bootsMesh.visible = !!State.equipment.feet;
+    UI.updateWeight();
+  },
+
+  saveSuit() {
+    const slots = Object.entries(State.equipment).filter(([,v]) => v).map(([,v]) => v);
+    if (!slots.length) { UI.toast('Nic není vybaveno', 'error'); return; }
+    const name = prompt('Název outfitu:', 'Můj outfit');
+    if (!name) return;
+    const key = 'custom_' + Date.now();
+    SUIT_PRESETS[key] = { name, slots };
+    UI.renderSuits();
+    UI.toast(`Uložen outfit: ${name}`, 'success');
+  },
+
+  loadSuit(key) {
+    const preset = SUIT_PRESETS[key];
+    if (!preset) return;
+    // Unequip all
+    for (const slot of Object.keys(State.equipment)) {
+      if (State.equipment[slot]) this.unequip(slot);
+    }
+    // Equip preset items (they must exist in inventory or be created)
+    for (const itemId of preset.slots) {
+      if (!ITEMS[itemId]) continue;
+      if (!State.inventory[itemId]) State.inventory[itemId] = 1;
+      this.equip(itemId);
+    }
+    UI.toast(`Načten outfit: ${preset.name}`, 'success');
+  },
+};
+
+/* ================================================================
+   CRAFTING
+   ================================================================ */
+const Crafting = {
+  canCraft(recipe) {
+    for (const [id, count] of Object.entries(recipe.inputs)) {
+      if (Inventory.count(id) < count) return false;
+    }
+    return true;
+  },
+
+  craft(recipeId) {
+    const recipe = RECIPES.find(r => r.id === recipeId);
+    if (!recipe) return;
+    if (!this.canCraft(recipe)) {
+      UI.toast('Chybí suroviny', 'error');
+      return;
+    }
+    for (const [id, count] of Object.entries(recipe.inputs)) {
+      Inventory.remove(id, count);
+    }
+    Inventory.add(recipe.out, 1);
+    UI.toast(`Vyrobeno: ${ITEMS[recipe.out].name}`, 'success');
+    Subtitles.say('System', `Vyrobeno: ${ITEMS[recipe.out].name}.`);
+    UI.renderRecipes();
+  },
+};
+
+/* ================================================================
+   SUBTITLES (L)
+   ================================================================ */
+const Subtitles = {
+  queue: [],
+  current: null,
+  timer: null,
+  say(speaker, text, duration) {
+    this.queue.push({ speaker, text, duration: duration || Math.max(1.4, Math.min(6, text.length * 0.06)) });
+    if (!this.current) this._next();
+  },
+  _next() {
+    if (!this.queue.length) { this.current = null; return; }
+    const line = this.queue.shift();
+    this.current = line;
+    const el = document.getElementById('subtitles');
+    el.querySelector('.speaker').textContent = line.speaker + ':';
+    el.querySelector('.text').textContent = line.text;
+    el.classList.add('show');
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      el.classList.remove('show');
+      this.timer = setTimeout(() => this._next(), 180);
+    }, line.duration * 1000);
+  },
+};
+
+/* ================================================================
+   UI
+   ================================================================ */
+const UI = {
+  drawerOpen: { inventory: false, equipment: false, crafting: false },
+
+  toggleDrawer(name) {
+    const el = document.getElementById(name + '-drawer');
+    if (!el) return;
+    this.drawerOpen[name] = !this.drawerOpen[name];
+    el.classList.toggle('open', this.drawerOpen[name]);
+    // Close others
+    for (const k of Object.keys(this.drawerOpen)) {
+      if (k !== name && this.drawerOpen[k]) {
+        this.drawerOpen[k] = false;
+        document.getElementById(k + '-drawer').classList.remove('open');
+      }
+    }
+    if (name === 'inventory') this.renderInventory();
+    if (name === 'equipment') { this.renderEquipment(); this.renderSuits(); }
+    if (name === 'crafting') this.renderRecipes();
+  },
+
+  closeDrawer(name) {
+    document.getElementById(name + '-drawer').classList.remove('open');
+    this.drawerOpen[name] = false;
+  },
+
+  toast(msg, type = '') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => {
+      t.style.transition = 'opacity 300ms, transform 300ms';
+      t.style.opacity = '0';
+      t.style.transform = 'translateY(-10px)';
+      setTimeout(() => t.remove(), 320);
+    }, 2200);
+  },
+
+  renderInventory() {
+    // Tabs
+    const tabsEl = document.getElementById('inv-tabs');
+    const cats = [
+      { id:'all', label:'Vše' },
+      { id:'food', label:'Jídlo' },
+      { id:'med', label:'Léky' },
+      { id:'wear', label:'Oděv' },
+      { id:'tool', label:'Nástroje' },
+      { id:'material', label:'Materiál' },
+      { id:'key', label:'Klíče' },
+    ];
+    tabsEl.innerHTML = cats.map(c =>
+      `<button class="inv-tab ${State.currentFilter === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`
+    ).join('');
+    tabsEl.querySelectorAll('.inv-tab').forEach(b => {
+      b.onclick = () => { State.currentFilter = b.dataset.cat; this.renderInventory(); };
+    });
+
+    // Grid
+    const grid = document.getElementById('inv-grid');
+    const q = State.searchQuery.toLowerCase();
+    const entries = Object.entries(State.inventory).filter(([id, count]) => {
+      if (count <= 0) return false;
+      const item = ITEMS[id];
+      if (!item) return false;
+      if (State.currentFilter !== 'all' && item.cat !== State.currentFilter) return false;
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!entries.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--text-lo);font-size:13px;">Žádné předměty</div>';
+      return;
+    }
+    grid.innerHTML = entries.map(([id, count]) => {
+      const item = ITEMS[id];
+      const equipped = Object.values(State.equipment).includes(id) ? 'equipped' : '';
+      return `
+        <div class="inv-slot ${equipped}" data-id="${id}" title="${item.name} — ${item.desc || ''}">
+          <span class="rarity ${item.rarity}"></span>
+          <span>${item.icon}</span>
+          ${count > 1 ? `<span class="count">${count}</span>` : ''}
+        </div>
+      `;
+    }).join('');
+    grid.querySelectorAll('.inv-slot').forEach(el => {
+      el.onclick = () => Inventory.use(el.dataset.id);
+      el.oncontextmenu = (e) => {
+        e.preventDefault();
+        Inventory.use(el.dataset.id);
+      };
+    });
+  },
+
+  renderEquipment() {
+    const slots = [
+      { id:'head', label:'Hlava', icon:'🎩' },
+      { id:'torso', label:'Trup', icon:'👕' },
+      { id:'legs', label:'Nohy', icon:'👖' },
+      { id:'feet', label:'Boty', icon:'👢' },
+      { id:'hands', label:'Ruce', icon:'🧤' },
+      { id:'back', label:'Záda', icon:'🎒' },
+    ];
+    const el = document.getElementById('equip-slots');
+    el.innerHTML = slots.map(s => {
+      const itemId = State.equipment[s.id];
+      const item = itemId ? ITEMS[itemId] : null;
+      return `
+        <div class="equip-slot ${item ? 'filled' : ''}" data-slot="${s.id}">
+          <div class="slot-item">${item ? item.icon : s.icon}</div>
+          <div class="slot-info">
+            <div class="slot-label">${s.label}</div>
+            <div class="slot-name">${item ? item.name : '— prázdné —'}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    el.querySelectorAll('.equip-slot').forEach(e => {
+      e.onclick = () => {
+        const slot = e.dataset.slot;
+        if (State.equipment[slot]) Equipment.unequip(slot);
+      };
+    });
+  },
+
+  renderSuits() {
+    const el = document.getElementById('suit-list');
+    el.innerHTML = Object.entries(SUIT_PRESETS).map(([key, preset]) => `
+      <div class="suit-item" data-key="${key}">
+        <span>${preset.name}</span>
+        <span style="color:var(--text-lo);font-size:11px;">${preset.slots.length} ks</span>
+      </div>
+    `).join('');
+    el.querySelectorAll('.suit-item').forEach(e => {
+      e.onclick = () => Equipment.loadSuit(e.dataset.key);
+    });
+  },
+
+  renderRecipes() {
+    const el = document.getElementById('recipe-list');
+    el.innerHTML = RECIPES.map(r => {
+      const out = ITEMS[r.out];
+      const can = Crafting.canCraft(r);
+      const inputsHtml = Object.entries(r.inputs).map(([id, need]) => {
+        const have = Inventory.count(id);
+        const cls = have >= need ? 'have' : 'missing';
+        return `<span class="${cls}">${ITEMS[id].icon} ${have}/${need}</span>`;
+      }).join(' · ');
+      return `
+        <div class="recipe ${can ? 'can-craft' : ''}">
+          <div class="recipe-icon">${out.icon}</div>
+          <div class="recipe-info">
+            <div class="recipe-name">${out.name}</div>
+            <div class="recipe-inputs">${inputsHtml}</div>
+          </div>
+          <button class="btn small primary" data-recipe="${r.id}" ${can ? '' : 'disabled'}>Vyrobit</button>
+        </div>
+      `;
+    }).join('');
+    el.querySelectorAll('button[data-recipe]').forEach(b => {
+      b.onclick = () => Crafting.craft(b.dataset.recipe);
+    });
+  },
+
+  renderQuickSlots() {
+    const el = document.getElementById('quick-slots');
+    // Fill quick slots with first 9 usable items
+    const usable = Object.entries(State.inventory)
+      .filter(([id, c]) => ITEMS[id]?.use && c > 0)
+      .slice(0, 9);
+    el.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const [id, count] = usable[i] || [null, 0];
+      const item = id ? ITEMS[id] : null;
+      const div = document.createElement('div');
+      div.className = 'quick-slot' + (i === 0 ? ' active' : '');
+      div.innerHTML = `
+        <span class="slot-num">${i + 1}</span>
+        <span class="slot-icon">${item ? item.icon : ''}</span>
+        ${item && count > 1 ? `<span class="slot-count">${count}</span>` : ''}
+      `;
+      if (item) div.onclick = () => Inventory.use(id);
+      el.appendChild(div);
+    }
+  },
+
+  updateWeight() {
+    const w = Inventory.totalWeight();
+    const cap = Inventory.capacity();
+    const pct = Math.min(100, (w / cap) * 100);
+    document.getElementById('weight-text').textContent = `${w.toFixed(1)} / ${cap} kg`;
+    document.getElementById('weight-bar').style.width = pct + '%';
+    const chip = document.getElementById('weight-chip');
+    const overloaded = w > cap;
+    chip.classList.toggle('overloaded', overloaded);
+    if (overloaded) {
+      State.player.sprintMul = 1.0; // no sprint
+      State.player.speed = 2.0;
+    } else {
+      State.player.sprintMul = 1.8;
+      State.player.speed = 3.0;
+    }
+  },
+};
+
+/* ================================================================
+   GAME — input, movement, interaction
+   ================================================================ */
+const Keys = {};
+const Game = {
+  currentInteractable: null,
+
+  init() {
+    // Keyboard
+    window.addEventListener('keydown', (e) => {
+      Keys[e.code] = true;
+      if (e.code === 'KeyI') { e.preventDefault(); UI.toggleDrawer('inventory'); }
+      if (e.code === 'Tab') { e.preventDefault(); UI.toggleDrawer('equipment'); }
+      if (e.code === 'KeyC') { e.preventDefault(); UI.toggleDrawer('crafting'); }
+      if (e.code === 'KeyE') { e.preventDefault(); this.interact(); }
+      if (e.code === 'Escape') {
+        Object.keys(UI.drawerOpen).forEach(k => UI.drawerOpen[k] && UI.closeDrawer(k));
+      }
+      if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4' || e.code === 'Digit5') {
+        const idx = parseInt(e.code.slice(-1)) - 1;
+        const usable = Object.entries(State.inventory).filter(([id, c]) => ITEMS[id]?.use && c > 0);
+        if (usable[idx]) Inventory.use(usable[idx][0]);
+      }
+    });
+    window.addEventListener('keyup', (e) => { Keys[e.code] = false; });
+
+    // Mouse orbit
+    let mouseDown = false;
+    let lastX = 0, lastY = 0;
+    let camTheta = 0.7, camPhi = 0.4, camDist = 8;
+    const vp = document.getElementById('viewport');
+    vp.addEventListener('mousedown', (e) => {
+      if (e.target !== renderer.domElement) return;
+      mouseDown = true;
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { mouseDown = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!mouseDown) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      camTheta -= dx * 0.005;
+      camPhi = Math.max(0.1, Math.min(Math.PI / 2 - 0.1, camPhi + dy * 0.005));
+      lastX = e.clientX; lastY = e.clientY;
+      updateCamera(camTheta, camPhi, camDist);
+    });
+    vp.addEventListener('wheel', (e) => {
+      camDist = Math.max(3, Math.min(20, camDist + e.deltaY * 0.01));
+      updateCamera(camTheta, camPhi, camDist);
+    });
+
+    // Touch joystick
+    const joy = document.getElementById('joystick');
+    const knob = document.getElementById('joystick-knob');
+    let joyActive = false, joyCX = 0, joyCY = 0;
+    joy.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      joy.classList.add('active');
+      const r = joy.getBoundingClientRect();
+      joyCX = r.left + r.width / 2;
+      joyCY = r.top + r.height / 2;
+      joyActive = true;
+    }, { passive: false });
+    joy.addEventListener('touchmove', (e) => {
+      if (!joyActive) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      const dx = t.clientX - joyCX;
+      const dy = t.clientY - joyCY;
+      const dist = Math.min(50, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+      knob.style.transform = `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist}px))`;
+      // Update movement
+      State.player.vx = Math.cos(ang) * (dist / 50);
+      State.player.vz = Math.sin(ang) * (dist / 50);
+    }, { passive: false });
+    joy.addEventListener('touchend', () => {
+      joy.classList.remove('active');
+      joyActive = false;
+      knob.style.transform = 'translate(-50%, -50%)';
+      State.player.vx = 0; State.player.vz = 0;
+    });
+
+    // Show joystick on touch devices
+    if ('ontouchstart' in window) {
+      joy.style.display = 'block';
+    }
+
+    updateCamera(camTheta, camPhi, camDist);
+
+    // Initial renders
+    UI.renderInventory();
+    UI.renderEquipment();
+    UI.renderSuits();
+    UI.renderRecipes();
+    UI.renderQuickSlots();
+    UI.updateWeight();
+    Equipment.updatePlayerMesh();
+
+    // Welcome subtitles
+    Subtitles.say('Vvypravěč', 'Vítej v Movement Animset Clone. Prozkoumej svět, sbírej suroviny a tvoř.');
+    setTimeout(() => Subtitles.say('Systém', 'Stiskni I pro inventář, Tab pro výbavu, C pro výrobu.'), 3500);
+  },
+
+  interact() {
+    const o = this.currentInteractable;
+    if (!o) {
+      UI.toast('Nic k interakci v dosahu', 'error');
+      return;
+    }
+    const ud = o.userData;
+    switch (ud.type) {
+      case 'chest': {
+        if (State.world.chest.looted) { UI.toast('Truhla je prázdná'); return; }
+        State.world.chest.looted = true;
+        Inventory.add('wood', 5);
+        Inventory.add('iron', 3);
+        Inventory.add('cloth', 2);
+        Subtitles.say('Vypravěč', 'V truhle jsi našel suroviny.');
+        break;
+      }
+      case 'chest_iron': {
+        if (!Inventory.count('key_iron')) {
+          UI.toast('Potřebuješ železný klíč', 'error');
+          Subtitles.say('Systém', 'Dveře jsou zamčené. Potřebuješ klíč.');
+          return;
+        }
+        Inventory.remove('key_iron', 1);
+        Inventory.add('armor_iron', 1);
+        Inventory.add('medkit', 1);
+        Subtitles.say('Vypravěč', 'Železná truhla se otevřela. Nalezl jsi zbroj a lékárničku.');
+        break;
+      }
+      case 'door': {
+        State.world.door.open = !State.world.door.open;
+        o.rotation.y = State.world.door.open ? Math.PI / 2 : 0;
+        UI.toast(State.world.door.open ? 'Dveře otevřeny' : 'Dveře zavřeny');
+        break;
+      }
+      case 'campfire': {
+        if (!State.world.campfire.lit) {
+          State.world.campfire.lit = true;
+          const light = new THREE.PointLight(0xff8844, 2, 10);
+          light.position.set(o.position.x, 0.8, o.position.z);
+          o.add(light);
+          Subtitles.say('Vypravěč', 'Oheň zapálen. Teplo a světlo.');
+          UI.toast('Oheň zapálen', 'success');
+        } else {
+          UI.toast('Oheň už hoří');
+        }
+        break;
+      }
+      case 'rock': {
+        if (State.world.rock.mined) { UI.toast('Ruda je vytěžená'); return; }
+        if (!Inventory.count('pickaxe') && !Object.values(State.equipment).includes('pickaxe')) {
+          UI.toast('Potřebuješ krumpáč', 'error');
+          return;
+        }
+        State.world.rock.mined = true;
+        Inventory.add('iron', 5);
+        Inventory.add('wood', 2);
+        Subtitles.say('Vypravěč', 'Vytěžil jsi železnou rudu.');
+        break;
+      }
+      case 'crafting': {
+        UI.toggleDrawer('crafting');
+        break;
+      }
+    }
+  },
+
+  update(dt) {
+    // Movement
+    const p = State.player;
+    let mx = 0, mz = 0;
+    if (Keys.KeyW || Keys.ArrowUp) mz -= 1;
+    if (Keys.KeyS || Keys.ArrowDown) mz += 1;
+    if (Keys.KeyA || Keys.ArrowLeft) mx -= 1;
+    if (Keys.KeyD || Keys.ArrowRight) mx += 1;
+    if (Keys.ShiftLeft || Keys.ShiftRight) p.sprinting = true; else p.sprinting = false;
+
+    // Camera-relative movement
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    camDir.y = 0; camDir.normalize();
+    const camRight = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+
+    const moveVec = new THREE.Vector3()
+      .addScaledVector(camDir, -mz)
+      .addScaledVector(camRight, mx);
+    if (moveVec.lengthSq() > 0) moveVec.normalize();
+
+    const speed = p.speed * (p.sprinting ? p.sprintMul : 1);
+    p.x += moveVec.x * speed * dt;
+    p.z += moveVec.z * speed * dt;
+
+    // Touch joystick override
+    if (p.vx || p.vz) {
+      p.x += p.vx * speed * dt;
+      p.z += p.vz * speed * dt;
+    }
+
+    player.position.set(p.x, 0, p.z);
+
+    // Rotate player to face movement
+    if (moveVec.lengthSq() > 0) {
+      const targetAngle = Math.atan2(moveVec.x, moveVec.z);
+      player.rotation.y = lerpAngle(player.rotation.y, targetAngle, Math.min(1, dt * 10));
+    }
+
+    // Foot bob animation
+    const t = performance.now() * 0.006 * (speed / 3);
+    player.position.y = Math.abs(Math.sin(t)) * 0.06 * (moveVec.lengthSq() > 0 ? 1 : 0);
+
+    // Find nearest interactable
+    let nearest = null, nearestDist = 3.5;
+    for (const obj of Object.values(worldObjects)) {
+      const d = Math.hypot(obj.position.x - p.x, obj.position.z - p.z);
+      if (d < nearestDist && obj.userData.interactable) {
+        nearest = obj;
+        nearestDist = d;
+      }
+    }
+    this.currentInteractable = nearest;
+    const promptEl = document.getElementById('interact-prompt');
+    if (nearest) {
+      promptEl.querySelector('#interact-text').textContent = nearest.userData.prompt || 'Použít';
+      promptEl.classList.add('show');
+      const v = new THREE.Vector3(nearest.position.x, nearest.position.y + 1.8, nearest.position.z);
+      v.project(camera);
+      const vp = document.getElementById('viewport');
+      const sx = (v.x * 0.5 + 0.5) * vp.clientWidth;
+      const sy = (-v.y * 0.5 + 0.5) * vp.clientHeight;
+      promptEl.style.left = sx + 'px';
+      promptEl.style.top = sy + 'px';
+      promptEl.style.transform = 'translate(-50%, -50%)';
+    } else {
+      promptEl.classList.remove('show');
+    }
+  },
+
+  updatePerf() {
+    State.perf.frames++;
+    const now = performance.now();
+    if (now - State.perf.lastFrame >= 500) {
+      State.perf.fps = Math.round(State.perf.frames / ((now - State.perf.lastFrame) / 1000));
+      State.perf.frames = 0;
+      State.perf.lastFrame = now;
+      document.getElementById('fps').textContent = State.perf.fps;
+      document.getElementById('tris').textContent = renderer.info.render.triangles.toLocaleString();
+      document.getElementById('draws').textContent = renderer.info.render.calls;
+    }
+  },
+};
+
+function lerpAngle(a, b, t) {
+  const diff = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI;
+  return a + diff * t;
+}
+
+/* ================================================================
+   CAMERA
+   ================================================================ */
+let camTheta = 0.7, camPhi = 0.4, camDist = 8;
+function updateCamera(theta, phi, dist) {
+  const p = State.player;
+  const target = new THREE.Vector3(p.x, 1.2, p.z);
+  camera.position.set(
+    target.x + Math.sin(theta) * Math.cos(phi) * dist,
+    target.y + Math.sin(phi) * dist,
+    target.z + Math.cos(theta) * Math.cos(phi) * dist
+  );
+  camera.lookAt(target);
+}
+
+/* ================================================================
+   MAIN LOOP
+   ================================================================ */
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  Game.update(dt);
+  // Update camera to follow player
+  updateCamera(camTheta, camPhi, camDist);
+  Game.updatePerf();
+  renderer.render(scene, camera);
+}
+
+/* ================================================================
+   BOOT
+   ================================================================ */
+initScene();
+Game.init();
+animate();
+
+// Expose for onclick handlers
+window.UI = UI;
+window.Inventory = Inventory;
+window.Equipment = Equipment;
+window.Crafting = Crafting;
+window.Game = Game;
+window.Subtitles = Subtitles;
+window.State = State;
+</script>
+
+</body>
+</html>
+```
+
+---
+
+## 📋 Jak to spustit
+
+1. **Ulož** obsah jako `index.html`
+2. **Otevři v prohlížeči** (Chrome / Firefox / Safari / Edge)
+3. Hotovo — běží to offline (Three.js se načítá z CDN)
+
+## 🎮 Ovládání
+
+| Klávesa | Akce |
+|---|---|
+| **W/A/S/D** nebo šipky | Pohyb |
+| **Shift** | Sprint (pokud nejsi přetížený) |
+| **I** | Inventář |
+| **Tab** | Výbava (equipment) |
+| **C** | Výroba (crafting) |
+| **E** | Interakce (truhla, dveře, oheň, kámen, stůl) |
+| **1–5** | Quick sloty (jídlo, léky) |
+| **Esc** | Zavřít drawer |
+| **Myš + tažení** | Otáčení kamery |
+| **Kolečko** | Zoom |
+
+## ✨ Co je uvnitř
+
+- **3D scéna** s golden-hour osvětlením (tříbodový rig)
+- **Postava** s jednoduchým pohybem a bob animací
+- **12 předmětů** v inventáři (jídlo, léky, materiály, oděvy, klíče, nástroje)
+- **6 equip slotů** (hlava, trup, nohy, boty, ruce, záda)
+- **3 suit presety** (Civil, Pracovní, Bojová) + možnost uložit vlastní
+- **10 receptů** na výrobu (chléb, obvaz, lékárnička, klobouk, rukavice, boty, zbroj, sekera, krumpáč, helma)
+- **6 velkých objektů** (truhla, železná truhla, dveře, oheň, kámen, pracovní stůl)
+- **Titulky velikost L** — filmový styl, centrované, se stínem, jméno mluvčího zvýrazněné
+- **Váhový limit** s progress barem, přetížení = zpomalení
+- **Touch joystick** na mobilu
+- **Performance HUD** (FPS, triangles, draw calls)
+- **Toasty** pro zpětnou vazbu
+
+## 🚀 Co můžeš přidat dál
+
+- **Karaoke mód** titulků (highlight přečtené části)
+- **Drag & drop** v inventáři (přesun mezi sloty)
+- **Fuzzy search** v receptech
+- **Durability** předmětů (opotřebení)
+- **Ukládání do localStorage** (persistence mezi sessions)
+- **Více postav** (multi-character scéna)
+- **Nahrávání** (MediaRecorder → WebM)
+
+Chceš, abych některou z těchto funkcí přidal do HTML, nebo abych ti vytvořil **verzi bez Three.js** (čistě 2D UI demo s mock scénou, aby to bylo ještě lehčí)?

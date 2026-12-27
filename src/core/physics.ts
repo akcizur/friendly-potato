@@ -1,0 +1,246 @@
+/**
+ * Pure rigid-body, gravity, friction, and mass/size-weighted collision utilities.
+ * Shared across player locomotion, NPCs, dogs, cats, pigeons, and vehicles so every
+ * model obeys consistent physical mass, dimensions, gravity, and momentum conservation.
+ */
+
+export const EARTH_GRAVITY = -9.81; // m/s² (1.0× standard Earth gravity)
+export const GRAVITY_ABS = 9.81;
+
+export const SURFACE_FRICTION = {
+  asphalt: 0.78,
+  sidewalk: 0.85,
+  crosswalk: 0.80,
+  grass: 0.65,
+  indoor: 0.82,
+  prop: 0.76,
+} as const;
+
+export const PLAYER_PHYSICS = {
+  mass: 78, // kg (average adult)
+  radius: 0.28, // m (shoulder/torso capsule radius)
+  height: 1.78, // m
+  maxStepHeight: 0.18, // m (curbs & steps auto-step cleanly; benches require jumping)
+} as const;
+
+export interface Body2D {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  mass: number;
+  radius: number;
+}
+
+export interface MovingBox2D {
+  x: number;
+  z: number;
+  halfLen: number; // X half-extent
+  halfWidth: number; // Z half-extent
+  vx: number;
+  vz: number;
+  mass: number;
+}
+
+export interface EntityPhysicalSpec {
+  mass: number; // kg
+  radius: number; // m
+  height: number; // m
+}
+
+export const NPC_SPECS_BY_ID: Record<number, EntityPhysicalSpec> = {
+  0: { mass: 84, radius: 0.30, height: 1.81 }, // Petr (Pejskař)
+  1: { mass: 64, radius: 0.28, height: 1.69 }, // Alena (Pejskařka)
+  2: { mass: 62, radius: 0.27, height: 1.64 }, // Paní Nováková (Důchodkyně)
+  3: { mass: 72, radius: 0.28, height: 1.80 }, // Tomáš (Student)
+  4: { mass: 67, radius: 0.28, height: 1.70 }, // Eva (Obyvatelka)
+  5: { mass: 94, radius: 0.32, height: 1.84 }, // Karel (Dělník)
+  6: { mass: 66, radius: 0.28, height: 1.68 }, // Jana (Pekařka)
+  7: { mass: 82, radius: 0.30, height: 1.79 }, // Martin (Pošták)
+  8: { mass: 61, radius: 0.27, height: 1.67 }, // Lucie (Lékárnice)
+  9: { mass: 88, radius: 0.31, height: 1.76 }, // Josef (Údržbář)
+};
+
+export const DOG_SPECS_BY_ID: Record<number, EntityPhysicalSpec> = {
+  0: { mass: 28, radius: 0.25, height: 0.62 }, // Rex (větší pes)
+  1: { mass: 16, radius: 0.21, height: 0.48 }, // Punťa (střední pes)
+};
+
+export const CAT_SPEC: EntityPhysicalSpec = {
+  mass: 4.5, // kg
+  radius: 0.17, // m
+  height: 0.28, // m
+};
+
+export const PIGEON_SPEC: EntityPhysicalSpec = {
+  mass: 0.35, // kg
+  radius: 0.12, // m
+  height: 0.20, // m
+};
+
+export const CAR_SPECS_BY_ID: Record<
+  number,
+  { mass: number; width: number; height: number; wheelRadius: number; maxBrakeMu: number }
+> = {
+  0: { mass: 980, width: 1.62, height: 1.40, wheelRadius: 0.30, maxBrakeMu: 0.78 }, // Škoda 120
+  1: { mass: 890, width: 1.62, height: 1.42, wheelRadius: 0.30, maxBrakeMu: 0.80 }, // Favorit
+  2: { mass: 1040, width: 1.62, height: 1.44, wheelRadius: 0.31, maxBrakeMu: 0.76 }, // Lada
+  3: { mass: 1220, width: 1.66, height: 1.46, wheelRadius: 0.31, maxBrakeMu: 0.75 }, // Kombi
+};
+
+export const LEASH_MAX_LENGTH = 1.65; // m
+export const LEASH_SPRING_STIFFNESS = 18.0; // N/m normalized proxy
+
+/** Exact kinematic vertical takeoff velocity for target jump height under gravity. */
+export function computeJumpVelocity(jumpHeight: number, gravity = EARTH_GRAVITY): number {
+  const g = Math.max(0.5, Math.abs(gravity));
+  return Math.sqrt(Math.max(0.05, jumpHeight) * 2 * g);
+}
+
+/** Realistic Coulomb friction deceleration (a = mu * g). */
+export function computeBrakingDecel(frictionMu: number = SURFACE_FRICTION.asphalt, gravity: number = EARTH_GRAVITY): number {
+  return Math.max(0.5, frictionMu * Math.abs(gravity));
+}
+
+/** Minimum stopping distance at speed v with friction mu (d = v² / (2a)). */
+export function computeStoppingDistance(
+  speed: number,
+  frictionMu: number = SURFACE_FRICTION.asphalt,
+  gravity: number = EARTH_GRAVITY
+): number {
+  const a = computeBrakingDecel(frictionMu, gravity);
+  return (speed * speed) / (2 * a);
+}
+
+/** Friction coefficient for a named surface from sampleGround(). */
+export function getFrictionForSurface(surfaceName: string): number {
+  const s = surfaceName.toLowerCase();
+  if (s.includes('silnice')) return SURFACE_FRICTION.asphalt;
+  if (s.includes('přechod')) return SURFACE_FRICTION.crosswalk;
+  if (s.includes('chodník')) return SURFACE_FRICTION.sidewalk;
+  if (s.includes('zeleň')) return SURFACE_FRICTION.grass;
+  if (
+    s.includes('lavička') ||
+    s.includes('květináč') ||
+    s.includes('bedna') ||
+    s.includes('kapota') ||
+    s.includes('střecha') ||
+    s.includes('rozvaděč')
+  ) {
+    return SURFACE_FRICTION.prop;
+  }
+  return SURFACE_FRICTION.indoor;
+}
+
+/**
+ * Resolves positional overlap + inelastic velocity impulse between two circular bodies
+ * strictly proportional to their inverse masses (1 / mass).
+ * Returns collision metrics if contact occurred, otherwise null.
+ */
+export function resolveCircleImpulse(
+  a: Body2D,
+  b: Body2D,
+  restitution = 0.14
+): { overlap: number; normalX: number; normalZ: number; impactSpeed: number } | null {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const minDist = a.radius + b.radius;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= minDist * minDist) return null;
+
+  const dist = Math.sqrt(distSq);
+  const nx = dist > 1e-4 ? dx / dist : 1;
+  const nz = dist > 1e-4 ? dz / dist : 0;
+  const overlap = minDist - dist;
+
+  const invA = a.mass > 0 && Number.isFinite(a.mass) ? 1 / a.mass : 0;
+  const invB = b.mass > 0 && Number.isFinite(b.mass) ? 1 / b.mass : 0;
+  const invSum = invA + invB;
+  if (invSum <= 0) return null;
+
+  // Mass-proportional positional separation (light body yields more, heavy body barely budges)
+  const shareA = invA / invSum;
+  const shareB = invB / invSum;
+  a.x -= nx * overlap * shareA;
+  a.z -= nz * overlap * shareA;
+  b.x += nx * overlap * shareB;
+  b.z += nz * overlap * shareB;
+
+  // Relative velocity along contact normal (b relative to a)
+  const rvx = b.vx - a.vx;
+  const rvz = b.vz - a.vz;
+  const velAlongNormal = rvx * nx + rvz * nz;
+
+  if (velAlongNormal >= 0) {
+    return { overlap, normalX: nx, normalZ: nz, impactSpeed: 0 };
+  }
+
+  const j = (-(1 + restitution) * velAlongNormal) / invSum;
+  const impulseX = j * nx;
+  const impulseZ = j * nz;
+
+  a.vx -= impulseX * invA;
+  a.vz -= impulseZ * invA;
+  b.vx += impulseX * invB;
+  b.vz += impulseZ * invB;
+
+  return { overlap, normalX: nx, normalZ: nz, impactSpeed: -velAlongNormal };
+}
+
+/**
+ * Resolves solid collision between a circular body (human/dog/cat/pigeon) and a moving
+ * axis-aligned box (car/van) using exact inverse-mass impulse transfer.
+ */
+export function resolveMovingAabbVsCircle(
+  circle: Body2D,
+  box: MovingBox2D,
+  restitution = 0.22
+): { normalX: number; normalZ: number; impactSpeed: number; penX: number; penZ: number } | null {
+  const halfLen = box.halfLen + circle.radius;
+  const halfW = box.halfWidth + circle.radius;
+  const relX = circle.x - box.x;
+  const relZ = circle.z - box.z;
+  if (Math.abs(relX) >= halfLen || Math.abs(relZ) >= halfW) return null;
+
+  const penX = halfLen - Math.abs(relX);
+  const penZ = halfW - Math.abs(relZ);
+  let nx = 0;
+  let nz = 0;
+  let pen = 0;
+
+  if (penZ <= penX) {
+    nz = relZ >= 0 ? 1 : -1;
+    pen = penZ;
+  } else {
+    nx = relX >= 0 ? 1 : -1;
+    pen = penX;
+  }
+
+  const invC = circle.mass > 0 && Number.isFinite(circle.mass) ? 1 / circle.mass : 0;
+  const invB = box.mass > 0 && Number.isFinite(box.mass) ? 1 / box.mass : 0;
+  const invSum = invC + invB;
+  if (invSum <= 0) return null;
+
+  const shareC = invC / invSum;
+  const shareB = invB / invSum;
+  circle.x += nx * (pen + 0.015) * shareC;
+  circle.z += nz * (pen + 0.015) * shareC;
+  box.x -= nx * pen * shareB;
+  box.z -= nz * pen * shareB;
+
+  const rvx = circle.vx - box.vx;
+  const rvz = circle.vz - box.vz;
+  const vn = rvx * nx + rvz * nz;
+
+  let impactSpeed = 0;
+  if (vn < 0) {
+    impactSpeed = -vn;
+    const j = (-(1 + restitution) * vn) / invSum;
+    circle.vx += j * nx * invC;
+    circle.vz += j * nz * invC;
+    box.vx -= j * nx * invB;
+    box.vz -= j * nz * invB;
+  }
+
+  return { normalX: nx, normalZ: nz, impactSpeed, penX, penZ };
+}
