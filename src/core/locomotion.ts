@@ -333,7 +333,7 @@ function pushOutOfAabb(
  * interior furniture, street props, parked cars, garages, tree trunks, poles & unpicked crate.
  * Shared across Player, NPCs, dogs, cats, and ground pigeons so nothing passes through anything.
  */
-export function resolveWorldObstacles(
+function resolveWorldObstaclesPass(
   x: number,
   z: number,
   prevX: number,
@@ -439,15 +439,41 @@ export function resolveWorldObstacles(
   }
 
   // 2. Exterior static prop boxes, parked cars, planters, benches, bus shelter, garages (3D height-aware!)
+  // Resolve overlapping prop footprints as one local cluster. A pedestrian wider
+  // than the gap between two props must be pushed outside the whole cluster, not
+  // alternately ejected from one collider into the other (the old jitter/stack trap).
+  let clusterMinX = Infinity;
+  let clusterMaxX = -Infinity;
+  let clusterMinZ = Infinity;
+  let clusterMaxZ = -Infinity;
+  let clusterCount = 0;
   for (let i = 0; i < WORLD_PROP_BOXES.length; i++) {
     const box = WORLD_PROP_BOXES[i];
     if (box.topY !== undefined && footY >= box.topY - stepClearMargin) continue;
-    const r = pushOutOfAabb(nx, nz, box.xMin, box.xMax, box.zMin, box.zMax, radius);
-    if (r.hit) {
-      nx = r.x;
-      nz = r.z;
-      hit = true;
+    const minX = box.xMin - radius;
+    const maxX = box.xMax + radius;
+    const minZ = box.zMin - radius;
+    const maxZ = box.zMax + radius;
+    if (nx > minX && nx < maxX && nz > minZ && nz < maxZ) {
+      clusterMinX = Math.min(clusterMinX, minX);
+      clusterMaxX = Math.max(clusterMaxX, maxX);
+      clusterMinZ = Math.min(clusterMinZ, minZ);
+      clusterMaxZ = Math.max(clusterMaxZ, maxZ);
+      clusterCount += 1;
     }
+  }
+  if (clusterCount > 0) {
+    const exits = [
+      { distance: nx - clusterMinX, axis: 'x' as const, value: clusterMinX },
+      { distance: clusterMaxX - nx, axis: 'x' as const, value: clusterMaxX },
+      { distance: nz - clusterMinZ, axis: 'z' as const, value: clusterMinZ },
+      { distance: clusterMaxZ - nz, axis: 'z' as const, value: clusterMaxZ },
+    ];
+    exits.sort((a, b) => a.distance - b.distance);
+    const exit = exits[0];
+    if (exit.axis === 'x') nx = exit.value;
+    else nz = exit.value;
+    hit = true;
   }
 
   // 3. Unpicked crate at Potraviny (height 0.66 m — can jump onto it!)
@@ -489,6 +515,40 @@ export function resolveWorldObstacles(
   }
 
   return { x: nx, z: nz, hit };
+}
+
+export function resolveWorldObstacles(
+  x: number,
+  z: number,
+  prevX: number,
+  prevZ: number,
+  radius: number,
+  opts?: {
+    allowOpenDoorFor?: (b: BuildingDef) => boolean;
+    includeCrate?: boolean;
+    boundsPad?: number;
+    currentY?: number;
+  }
+): { x: number; z: number; hit: boolean } {
+  let px = x;
+  let pz = z;
+  let hit = false;
+
+  // Most contacts settle in one pass. Repeat only while the previous pass moved
+  // the body, which resolves corners where a wall/prop pushes into a second prop.
+  for (let pass = 0; pass < 3; pass++) {
+    const next = resolveWorldObstaclesPass(px, pz, prevX, prevZ, radius, opts);
+    hit ||= next.hit;
+    if (!next.hit || (Math.abs(next.x - px) < 1e-4 && Math.abs(next.z - pz) < 1e-4)) {
+      px = next.x;
+      pz = next.z;
+      break;
+    }
+    px = next.x;
+    pz = next.z;
+  }
+
+  return { x: px, z: pz, hit };
 }
 
 /**
