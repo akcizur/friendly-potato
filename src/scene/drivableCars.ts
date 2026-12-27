@@ -634,10 +634,11 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         bodyGroup.add(handle);
 
         const step = new THREE.Mesh(
-          tGeo(makeChamferBox(0.92, 0.10, 0.24, 0.012)),
+          tGeo(makeChamferBox(0.92, 0.10, 0.14, 0.012)),
           trimMat
         );
-        step.position.set(2.30, 0.67, side * (hw * 0.78));
+        // A low external running board sits below the chassis side, not buried inside it.
+        step.position.set(2.30, 0.37, side * (hw + 0.035));
         bodyGroup.add(step);
 
         for (let rib = 0; rib < 4; rib++) {
