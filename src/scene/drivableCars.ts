@@ -480,11 +480,16 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
 
   // --- 4. Build 3 Composite Drivable Vehicles ---
   const carMap = new Map<VehicleId, DrivableCarVisual>();
-  const wheelGeo = tGeo(new THREE.CylinderGeometry(0.31, 0.31, 0.22, 12));
+  const wheelGeo = tGeo(new THREE.CylinderGeometry(0.29, 0.29, 0.22, 12));
   wheelGeo.rotateX(Math.PI / 2);
-  const rimGeo = tGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.235, 8));
+  const rimGeo = tGeo(new THREE.CylinderGeometry(0.17, 0.17, 0.235, 8));
   rimGeo.rotateX(Math.PI / 2);
-  const spokeGeo = tGeo(new THREE.BoxGeometry(0.32, 0.048, 0.242));
+  const spokeGeo = tGeo(new THREE.BoxGeometry(0.28, 0.044, 0.242));
+  const truckWheelGeo = tGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.34, 12));
+  truckWheelGeo.rotateX(Math.PI / 2);
+  const truckRimGeo = tGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.355, 10));
+  truckRimGeo.rotateX(Math.PI / 2);
+  const truckSpokeGeo = tGeo(new THREE.BoxGeometry(0.40, 0.055, 0.36));
   const flameGeo = tGeo(new THREE.ConeGeometry(0.14, 0.65, 6));
   flameGeo.rotateZ(Math.PI / 2);
   const beaconGeo = tGeo(new THREE.RingGeometry(2.3, 2.52, 28));
@@ -515,89 +520,299 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
     shadow.position.set(0, 0.025, 0);
     g.add(shadow);
 
-    // Lower sculpted body
-    const lower = new THREE.Mesh(tGeo(buildBodyGeo(spec.length, spec.width)), paintMat);
-    lower.castShadow = true;
-    lower.receiveShadow = true;
-    bodyGroup.add(lower);
+    const isTruck = spec.bodyStyle === 'tatra_815';
+    const isVb = spec.bodyStyle === 'vb_120';
+    const roofBeaconMaterials: THREE.MeshStandardMaterial[] = [];
 
-    // Center racing stripe across hood & roof
-    const hoodStripe = new THREE.Mesh(tGeo(new THREE.BoxGeometry(spec.length * 0.88, 0.03, 0.34)), stripeMat);
-    hoodStripe.position.set(0.18, 0.865, 0);
-    bodyGroup.add(hoodStripe);
+    if (isTruck) {
+      // Tatra 815 6×6 chassis, forward cab, spare wheel and steel dump body.
+      const chassis = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(spec.length * 0.94, 0.48, spec.width * 0.84)),
+        trimMat
+      );
+      chassis.position.y = 0.58;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      bodyGroup.add(chassis);
 
-    // Cabin clearcoat glass
-    const cabin = new THREE.Mesh(tGeo(buildCabinGeo(spec.length, spec.width)), glassMat);
-    bodyGroup.add(cabin);
+      const bedFloor = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(4.05, 0.16, spec.width * 0.94)),
+        stripeMat
+      );
+      bedFloor.position.set(-1.78, 1.10, 0);
+      bedFloor.castShadow = true;
+      bodyGroup.add(bedFloor);
 
-    // Roof cap + stripe
-    const roof = new THREE.Mesh(tGeo(buildRoofGeo(spec.length, spec.width)), paintMat);
-    roof.castShadow = true;
-    bodyGroup.add(roof);
-    const roofStripe = new THREE.Mesh(tGeo(new THREE.BoxGeometry(spec.length * 0.28, 0.025, 0.36)), stripeMat);
-    roofStripe.position.set(-hl * 0.18, 1.415, 0);
-    bodyGroup.add(roofStripe);
+      const bedSideL = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(4.05, 1.05, 0.10)),
+        stripeMat
+      );
+      bedSideL.position.set(-1.78, 1.68, hw - 0.07);
+      bedSideL.castShadow = true;
+      bodyGroup.add(bedSideL);
+      const bedSideR = bedSideL.clone();
+      bedSideR.position.z = -hw + 0.07;
+      bodyGroup.add(bedSideR);
 
-    // Rally rear spoiler & roof air scoop
-    if (spec.hasSpoiler) {
-      const wing = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.32, 0.055, spec.width - 0.12)), stripeMat);
-      wing.position.set(-hl + 0.18, 1.09, 0);
-      wing.rotation.z = 0.16;
-      wing.castShadow = true;
-      bodyGroup.add(wing);
-      for (const sz of [-0.46, 0.46]) {
-        const strut = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.14, 0.28, 0.06)), trimMat);
-        strut.position.set(-hl + 0.2, 0.94, sz);
-        bodyGroup.add(strut);
+      const bedRear = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.12, 1.05, spec.width * 0.94)),
+        stripeMat
+      );
+      bedRear.position.set(-3.82, 1.68, 0);
+      bodyGroup.add(bedRear);
+      const bedFront = bedRear.clone();
+      bedFront.position.x = 0.26;
+      bodyGroup.add(bedFront);
+
+      const cab = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(2.55, 2.12, spec.width * 0.91)),
+        paintMat
+      );
+      cab.position.set(2.42, 1.67, 0);
+      cab.castShadow = true;
+      cab.receiveShadow = true;
+      bodyGroup.add(cab);
+
+      const hood = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.88, 0.58, spec.width * 0.90)),
+        paintMat
+      );
+      hood.position.set(3.66, 1.13, 0);
+      hood.castShadow = true;
+      bodyGroup.add(hood);
+
+      const windscreen = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.82, spec.width * 0.78)),
+        glassMat
+      );
+      windscreen.position.set(3.705, 2.25, 0);
+      bodyGroup.add(windscreen);
+      for (const side of [-1, 1] as const) {
+        const sideGlass = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(1.35, 0.70, 0.035)),
+          glassMat
+        );
+        sideGlass.position.set(2.36, 2.28, side * (hw * 0.93));
+        bodyGroup.add(sideGlass);
+
+        const mirror = new THREE.Mesh(
+          tGeo(makeChamferBox(0.16, 0.11, 0.18, 0.018)),
+          trimMat
+        );
+        mirror.position.set(3.06, 1.88, side * (hw + 0.20));
+        bodyGroup.add(mirror);
       }
-    }
-    if (spec.hasRoofScoop) {
-      const scoop = new THREE.Mesh(tGeo(makeChamferBox(0.32, 0.08, 0.24, 0.015)), trimMat);
-      scoop.position.set(-0.08, 1.435, 0);
-      bodyGroup.add(scoop);
-    }
 
-    // Bumpers, grille, EU plates, mirrors
-    const fBumper = new THREE.Mesh(tGeo(makeChamferBox(0.2, 0.18, spec.width + 0.04, 0.02)), trimMat);
-    fBumper.position.set(hl - 0.01, 0.35, 0);
-    bodyGroup.add(fBumper);
-    const rBumper = new THREE.Mesh(tGeo(makeChamferBox(0.2, 0.18, spec.width + 0.04, 0.02)), trimMat);
-    rBumper.position.set(-hl + 0.01, 0.35, 0);
-    bodyGroup.add(rBumper);
-    const grille = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.08, 0.18, spec.width * 0.56)), trimMat);
-    grille.position.set(hl + 0.04, 0.56, 0);
-    bodyGroup.add(grille);
+      const cabRoof = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(2.62, 0.13, spec.width * 0.94)),
+        paintMat
+      );
+      cabRoof.position.set(2.40, 2.79, 0);
+      cabRoof.castShadow = true;
+      bodyGroup.add(cabRoof);
 
-    const fPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.11, 0.48)), plateMat);
-    fPlate.position.set(hl + 0.095, 0.34, 0);
-    bodyGroup.add(fPlate);
-    const fBand = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.055, 0.11, 0.06)), plateBlueMat);
-    fBand.position.set(hl + 0.098, 0.34, -0.21);
-    bodyGroup.add(fBand);
-    const rPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.11, 0.48)), plateMat);
-    rPlate.position.set(-hl - 0.095, 0.34, 0);
-    bodyGroup.add(rPlate);
+      const spare = new THREE.Mesh(truckWheelGeo, tireMat);
+      spare.position.set(0.72, 1.58, 0);
+      spare.rotation.y = Math.PI / 2;
+      bodyGroup.add(spare);
+      const spareHub = new THREE.Mesh(truckRimGeo, rimMat);
+      spareHub.position.copy(spare.position);
+      spareHub.rotation.copy(spare.rotation);
+      bodyGroup.add(spareHub);
 
-    for (const sz of [-(hw + 0.08), hw + 0.08]) {
-      const mirror = new THREE.Mesh(tGeo(makeChamferBox(0.14, 0.09, 0.16, 0.015)), trimMat);
-      mirror.position.set(hl * 0.36, 0.90, sz);
-      bodyGroup.add(mirror);
-    }
+      const frontBumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.24, 0.24, spec.width + 0.20, 0.025)),
+        chromeMat
+      );
+      frontBumper.position.set(hl + 0.02, 0.48, 0);
+      bodyGroup.add(frontBumper);
+      const grille = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.06, 0.52, 1.08)),
+        trimMat
+      );
+      grille.position.set(hl - 0.05, 1.20, 0);
+      bodyGroup.add(grille);
+      for (const side of [-1, 1] as const) {
+        const lamp = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.08, 0.20, 0.32)),
+          headlightMat
+        );
+        lamp.position.set(hl - 0.03, 0.83, side * 0.88);
+        bodyGroup.add(lamp);
+        const tail = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.10, 0.34, 0.18)),
+          brakeLightMat
+        );
+        tail.position.set(-hl - 0.02, 1.20, side * (hw - 0.06));
+        bodyGroup.add(tail);
+      }
+      const frontPlate = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.05, 0.12, 0.52)),
+        plateMat
+      );
+      frontPlate.position.set(hl + 0.08, 0.36, 0);
+      bodyGroup.add(frontPlate);
+    } else {
+      const lowerGeo =
+        spec.bodyStyle === 'skoda_105' || isVb
+          ? buildSkoda105BodyGeo(spec.length, spec.width)
+          : buildBodyGeo(spec.length, spec.width);
+      const lower = new THREE.Mesh(tGeo(lowerGeo), paintMat);
+      lower.castShadow = true;
+      lower.receiveShadow = true;
+      bodyGroup.add(lower);
 
-    // Headlights, taillights & corner blinkers
-    for (const lz of [-hw + 0.28, hw - 0.28]) {
-      const hLamp = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.10, 0.16, 0.30)), headlightMat);
-      hLamp.position.set(hl + 0.04, 0.58, lz);
-      bodyGroup.add(hLamp);
-      const tLamp = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.10, 0.16, 0.34)), brakeLightMat);
-      tLamp.position.set(-hl - 0.04, 0.58, lz);
-      bodyGroup.add(tLamp);
-      const fBlink = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.12, 0.09, 0.14)), blinkerMat);
-      fBlink.position.set(hl + 0.04, 0.58, lz > 0 ? lz + 0.20 : lz - 0.20);
-      bodyGroup.add(fBlink);
-      const rBlink = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.12, 0.09, 0.14)), blinkerMat);
-      rBlink.position.set(-hl - 0.04, 0.58, lz > 0 ? lz + 0.20 : lz - 0.20);
-      bodyGroup.add(rBlink);
+      // Clear cabin glazing uses a separate profile for the upright 105 and the Favorit hatch.
+      const cabinGeo =
+        spec.bodyStyle === 'favorit'
+          ? buildFavoritCabinGeo(spec.length, spec.width)
+          : buildSkoda105CabinGeo(spec.length, spec.width);
+      const cabin = new THREE.Mesh(tGeo(cabinGeo), glassMat);
+      cabin.castShadow = false;
+      bodyGroup.add(cabin);
+
+      const roof = new THREE.Mesh(tGeo(buildRoofGeo(spec.length, spec.width)), paintMat);
+      roof.castShadow = true;
+      bodyGroup.add(roof);
+
+      // Simple period-correct bumper and side rubbing strips; no racing stripes or aero kit.
+      const bumperMaterial = spec.bodyStyle === 'skoda_105' || isVb ? chromeMat : trimMat;
+      const frontBumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.15, 0.14, spec.width + 0.10, 0.018)),
+        bumperMaterial
+      );
+      frontBumper.position.set(hl - 0.01, 0.37, 0);
+      bodyGroup.add(frontBumper);
+      const rearBumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.15, 0.14, spec.width + 0.10, 0.018)),
+        bumperMaterial
+      );
+      rearBumper.position.set(-hl + 0.01, 0.37, 0);
+      bodyGroup.add(rearBumper);
+
+      const sideTrim = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(spec.length * 0.72, 0.045, 0.035)),
+        bumperMaterial
+      );
+      for (const side of [-1, 1] as const) {
+        sideTrim.position.set(0, 0.56, side * (hw + 0.012));
+        bodyGroup.add(sideTrim.clone());
+      }
+
+      const grille = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.055, 0.16, spec.width * 0.36)),
+        trimMat
+      );
+      grille.position.set(hl + 0.03, 0.57, 0);
+      bodyGroup.add(grille);
+
+      const frontPlate = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.04, 0.095, 0.43)),
+        plateMat
+      );
+      frontPlate.position.set(hl + 0.062, 0.35, 0);
+      bodyGroup.add(frontPlate);
+      const rearPlate = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.04, 0.095, 0.43)),
+        plateMat
+      );
+      rearPlate.position.set(-hl - 0.062, 0.35, 0);
+      bodyGroup.add(rearPlate);
+
+      for (const side of [-1, 1] as const) {
+        const mirror = new THREE.Mesh(
+          tGeo(makeChamferBox(0.12, 0.08, 0.13, 0.012)),
+          trimMat
+        );
+        mirror.position.set(hl * 0.31, 0.92, side * (hw + 0.09));
+        bodyGroup.add(mirror);
+
+        const tailLamp = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.10, 0.19, 0.22)),
+          brakeLightMat
+        );
+        tailLamp.position.set(-hl - 0.02, 0.60, side * (hw - 0.24));
+        bodyGroup.add(tailLamp);
+      }
+
+      if (spec.bodyStyle === 'skoda_105') {
+        // Round chrome-ringed headlamps characteristic of the 105 front panel.
+        for (const side of [-1, 1] as const) {
+          const lamp = new THREE.Mesh(
+            tGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.07, 12)),
+            headlightMat
+          );
+          lamp.rotation.z = Math.PI / 2;
+          lamp.position.set(hl + 0.045, 0.61, side * 0.48);
+          bodyGroup.add(lamp);
+          const indicator = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.055, 0.08, 0.13)),
+            blinkerMat
+          );
+          indicator.position.set(hl + 0.035, 0.48, side * 0.66);
+          bodyGroup.add(indicator);
+        }
+      } else {
+        for (const side of [-1, 1] as const) {
+          const lamp = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.08, 0.17, 0.27)),
+            headlightMat
+          );
+          lamp.position.set(hl + 0.04, 0.60, side * (hw - 0.25));
+          bodyGroup.add(lamp);
+          const indicator = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.07, 0.08, 0.11)),
+            blinkerMat
+          );
+          indicator.position.set(hl + 0.04, 0.50, side * (hw - 0.08));
+          bodyGroup.add(indicator);
+        }
+      }
+
+      if (isVb) {
+        // Yellow service panels and high-contrast VB markings on both doors.
+        const panel = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(1.55, 0.26, 0.035)),
+          stripeMat
+        );
+        const badgeGeo = tGeo(new THREE.PlaneGeometry(0.46, 0.23));
+        for (const side of [-1, 1] as const) {
+          const doorPanel = panel.clone();
+          doorPanel.position.set(-0.02, 0.64, side * (hw + 0.018));
+          bodyGroup.add(doorPanel);
+          const badge = new THREE.Mesh(badgeGeo, vbMarkMat);
+          badge.position.set(-0.02, 0.65, side * (hw + 0.039));
+          if (side < 0) badge.rotation.y = Math.PI;
+          bodyGroup.add(badge);
+        }
+
+        // Period roof beacon: blue lens and a simple rotating-style light bar.
+        const beaconBase = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.42, 0.045, 0.16)),
+          trimMat
+        );
+        beaconBase.position.set(0.08, 1.40, 0);
+        bodyGroup.add(beaconBase);
+        const blueMat = lp({
+          color: 0x2b6cb0,
+          emissive: 0x1645bd,
+          emissiveIntensity: 0.25,
+          roughness: 0.24,
+        });
+        const redMat = lp({
+          color: 0x9b3730,
+          emissive: 0x8b1e2d,
+          emissiveIntensity: 0.12,
+          roughness: 0.26,
+        });
+        roofBeaconMaterials.push(blueMat, redMat);
+        const blueLamp = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.095, 8, 6)), blueMat);
+        blueLamp.position.set(-0.065, 1.49, 0);
+        bodyGroup.add(blueLamp);
+        const redLamp = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.095, 8, 6)), redMat);
+        redLamp.position.set(0.205, 1.49, 0);
+        bodyGroup.add(redLamp);
+      }
     }
 
     // Twin chrome exhausts + boost flames
