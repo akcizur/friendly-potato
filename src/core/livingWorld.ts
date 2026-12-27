@@ -17,7 +17,7 @@ import {
  * Pure TypeScript simulation for the living Czech sídliště:
  * - 11 NPCs with real-life daily routines (walking, shopping at 3 shops, resting, chatting, dog walking)
  * - 2 leashed dogs attached to 2 NPC owners
- * - 4 cars in two-lane traffic with crosswalk yield behavior
+ * - 4 period vehicles in two-lane traffic with crosswalk yield behavior
  * - 3 roaming/resting cats
  * - 12 pigeons in 3 flocks that peck, strut calmly to clear spots, and scatter into flight when startled
  */
@@ -107,8 +107,11 @@ export interface DogEntity {
   petTimer?: number;
 }
 
+export type TrafficCarStyle = 'skoda_105' | 'favorit' | 'vb_120' | 'tatra_815';
+
 export interface CarEntity {
   id: number;
+  bodyStyle: TrafficCarStyle;
   label: string;
   bodyColor: number;
   x: number;
@@ -640,59 +643,79 @@ export function createInitialLivingWorld(): LivingWorldState {
     },
   ];
 
-  // 4 cars in two-lane Czech sídliště traffic (classic muted vintage colors)
+  // Period two-lane traffic: Škoda 105, Favorit, VB service 120 and a slower Tatra 815.
   const cars: CarEntity[] = [
     {
       id: 0,
-      label: 'Škoda 120 (žlutá)',
-      bodyColor: 0xc99c3c,
+      bodyStyle: 'skoda_105',
+      label: 'Škoda 105 L (slonová kost)',
+      bodyColor: 0xc9c5b8,
       x: -18,
       z: ROAD_EAST_LANE_Z,
       dir: 1,
-      speed: 5.2,
-      cruiseSpeed: 5.4,
+      speed: 4.2,
+      cruiseSpeed: 4.4,
       wheelRot: 0,
       braking: false,
-      length: 3.8,
+      length: 4.20,
+      width: 1.61,
+      height: 1.40,
+      mass: 885,
+      wheelRadius: 0.29,
     },
     {
       id: 1,
-      label: 'Favorit (červený)',
-      bodyColor: 0xa13b35,
+      bodyStyle: 'favorit',
+      label: 'Škoda Favorit 136 L (modrý)',
+      bodyColor: 0x2c5c8a,
       x: 10,
       z: ROAD_EAST_LANE_Z,
       dir: 1,
-      speed: 4.8,
-      cruiseSpeed: 4.8,
-      wheelRot: 0,
-      braking: false,
-      length: 3.7,
-    },
-    {
-      id: 2,
-      label: 'Lada (modrá)',
-      bodyColor: 0x466d8c,
-      x: 16,
-      z: ROAD_WEST_LANE_Z,
-      dir: -1,
-      speed: 5.6,
-      cruiseSpeed: 5.6,
-      wheelRot: 0,
-      braking: false,
-      length: 3.9,
-    },
-    {
-      id: 3,
-      label: 'Kombi (krémové)',
-      bodyColor: 0xcfc9ba,
-      x: -12,
-      z: ROAD_WEST_LANE_Z,
-      dir: -1,
-      speed: 4.6,
+      speed: 4.5,
       cruiseSpeed: 4.6,
       wheelRot: 0,
       braking: false,
-      length: 4.1,
+      length: 3.815,
+      width: 1.62,
+      height: 1.43,
+      mass: 900,
+      wheelRadius: 0.29,
+    },
+    {
+      id: 2,
+      bodyStyle: 'vb_120',
+      label: 'Škoda 120 L · VB',
+      bodyColor: 0xe7e0cf,
+      x: 16,
+      z: ROAD_WEST_LANE_Z,
+      dir: -1,
+      speed: 4.0,
+      cruiseSpeed: 4.1,
+      wheelRot: 0,
+      braking: false,
+      length: 4.20,
+      width: 1.61,
+      height: 1.40,
+      mass: 930,
+      wheelRadius: 0.29,
+    },
+    {
+      id: 3,
+      bodyStyle: 'tatra_815',
+      label: 'Tatra 815 S1 (oranžová)',
+      bodyColor: 0xb66e35,
+      x: -12,
+      z: ROAD_WEST_LANE_Z,
+      dir: -1,
+      speed: 2.8,
+      cruiseSpeed: 3.0,
+      wheelRot: 0,
+      braking: false,
+      length: 8.1,
+      width: 2.5,
+      height: 3.25,
+      mass: 10800,
+      wheelRadius: 0.46,
     },
   ];
 
