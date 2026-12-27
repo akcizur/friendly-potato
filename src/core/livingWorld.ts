@@ -594,9 +594,9 @@ export function createInitialLivingWorld(): LivingWorldState {
       pantsColor: 0x34383d,
       hairColor: 0x665848,
       hatColor: 0x252b32,
-      x: -19.35,
-      z: -0.25,
-      yaw: Math.PI / 2,
+      x: -20.8,
+      z: -0.4,
+      yaw: Math.PI,
       speed: 0,
       walkSpeed: 0.85,
       walkPhase: 0.4,
@@ -605,7 +605,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'sell_newspapers',
       activityLabel: 'Prodává noviny',
       waypoints: [
-        { x: -19.35, z: -0.25, waitSec: 4.0, activity: 'sell_newspapers', label: 'Prodává noviny u stánku' },
+        { x: -20.8, z: -0.4, waitSec: 4.0, activity: 'sell_newspapers', label: 'Prodává noviny u stánku' },
       ],
     },
   ];
