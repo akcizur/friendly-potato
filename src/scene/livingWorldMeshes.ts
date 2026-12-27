@@ -41,6 +41,7 @@ interface CarVisual {
   wheels: THREE.Object3D[];
   brakeLightMat: THREE.MeshStandardMaterial;
   headlightPoolMat: THREE.MeshBasicMaterial;
+  roofBeaconMaterials: THREE.MeshStandardMaterial[];
 }
 
 interface CatVisual {
@@ -995,20 +996,52 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     parent.add(bar);
   };
 
+  // Indexed-colour insignia for the period Veřejná bezpečnost service vehicle.
+  const trafficVbBadgeTexture = createBitmapPaletteTexture(
+    'vb-police',
+    (ctx, p) => {
+      ctx.fillStyle = p.warning;
+      ctx.fillRect(0, 0, 64, 32);
+      ctx.fillStyle = p.ink;
+      ctx.fillRect(1, 1, 62, 30);
+      ctx.fillStyle = p.warning;
+      ctx.fillRect(3, 3, 58, 26);
+      ctx.fillStyle = p.ink;
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText('VB', 12, 24);
+    },
+    { width: 64, height: 32 }
+  );
+  textures.push(trafficVbBadgeTexture);
+  const trafficVbBadgeMat = tMat(
+    createBitmapPaletteMaterial(trafficVbBadgeTexture, {
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+    })
+  );
+
+  const trafficTruckWheelGeo = tGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.32, 12));
+  trafficTruckWheelGeo.rotateX(Math.PI / 2);
+  const trafficTruckRimGeo = tGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.35, 10));
+  trafficTruckRimGeo.rotateX(Math.PI / 2);
+
   for (const car of initial.cars) {
     const g = new THREE.Group();
+    g.name = `TrafficVehicle-${car.bodyStyle}`;
     const bodyGroup = new THREE.Group();
     g.add(bodyGroup);
 
-    const isWagon = car.id === 3;
+    const isTruck = car.bodyStyle === 'tatra_815';
+    const isFavorit = car.bodyStyle === 'favorit';
+    const isVb = car.bodyStyle === 'vb_120';
+    const isWagon = isFavorit;
     const paintMat = lpMat(
-      {
-        color: car.bodyColor,
-        roughness: 0.44,
-        metalness: 0.18,
-      },
+      { color: car.bodyColor, roughness: 0.48, metalness: 0.12 },
       carRim
     );
+    const serviceYellowMat = lpMat({ color: 0xd5b52f, roughness: 0.68, metalness: 0.06 }, carRim);
+    const truckBedMat = lpMat({ color: 0x7d7770, roughness: 0.86, metalness: 0.12 }, carRim);
+    const truckDarkMat = lpMat({ color: 0x2d3034, roughness: 0.84, metalness: 0.08 }, carRim);
     const brakeLightMat = lpMat(
       {
         color: 0xff3b30,
@@ -1025,147 +1058,350 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         opacity: 0.34,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
         blending: THREE.AdditiveBlending,
       })
     );
     headlightPoolMat.userData.ps1Skip = true;
 
+    const roofBeaconMaterials: THREE.MeshStandardMaterial[] = [];
     const len = car.length;
+    const width = car.width ?? 1.62;
     const hl = len * 0.5;
-    const gh = getCarGreenhouseBounds(len, isWagon);
+    const hw = width * 0.5;
 
-    // 1) Lower painted chassis (stops cleanly at beltline y ≈ 0.84)
-    const lowerGeo = tGeo(buildCarLowerBodyGeometry(len));
-    const lowerBody = new THREE.Mesh(lowerGeo, paintMat);
-    lowerBody.castShadow = true;
-    lowerBody.receiveShadow = true;
-    bodyGroup.add(lowerBody);
+    if (isTruck) {
+      // Tatra 815 S1: 6×6 chassis, a high cab, visible spare wheel and steel dump bed.
+      const chassis = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(len * 0.94, 0.46, width * 0.84)),
+        truckDarkMat
+      );
+      chassis.position.y = 0.54;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      bodyGroup.add(chassis);
 
-    // 2) Recessed glossy dark-blue glass greenhouse (sits cleanly above beltline)
-    const greenhouseGeo = tGeo(buildCarGreenhouseGeometry(len, isWagon));
-    const greenhouse = new THREE.Mesh(greenhouseGeo, glassMat);
-    greenhouse.castShadow = false;
-    greenhouse.receiveShadow = true;
-    bodyGroup.add(greenhouse);
+      const bedLength = 3.82;
+      const bedCenterX = -1.72;
+      const bedFloor = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(bedLength, 0.15, width * 0.94)),
+        truckBedMat
+      );
+      bedFloor.position.set(bedCenterX, 1.03, 0);
+      bedFloor.castShadow = true;
+      bodyGroup.add(bedFloor);
 
-    // 3) Painted roof cap sitting cleanly over the greenhouse
-    const roofGeo = tGeo(buildCarRoofCapGeometry(len, isWagon));
-    const roofCap = new THREE.Mesh(roofGeo, paintMat);
-    roofCap.castShadow = true;
-    roofCap.receiveShadow = true;
-    bodyGroup.add(roofCap);
-
-    // 4) Exterior A/B/C/(D) window pillars strictly outside glass (±0.764 > ±0.740)
-    for (const sz of [-0.764, 0.764] as const) {
-      addSlopedPillar(bodyGroup, gh.frontBotX, gh.yBot, gh.frontTopX, gh.yTop, sz, 0.068, paintMat);
-      addSlopedPillar(bodyGroup, gh.rearBotX, gh.yBot, gh.rearTopX, gh.yTop, sz, 0.095, paintMat);
-      const bPillarX = isWagon ? -0.10 : -0.06;
-      addSlopedPillar(bodyGroup, bPillarX, gh.yBot, bPillarX, gh.yTop, sz, 0.072, archMat);
-      if (isWagon) {
-        const dPillarX = -hl * 0.48;
-        addSlopedPillar(bodyGroup, dPillarX, gh.yBot, dPillarX, gh.yTop, sz, 0.072, archMat);
-      }
-      // Crisp lower window sill trim strip separating door panel from glass
-      const sillLen = gh.frontBotX - gh.rearBotX;
-      const sill = new THREE.Mesh(tGeo(new THREE.BoxGeometry(sillLen, 0.032, 0.04)), archMat);
-      sill.position.set((gh.frontBotX + gh.rearBotX) * 0.5, gh.yBot + 0.025, sz);
-      bodyGroup.add(sill);
-    }
-
-    // Bumpers & side rubbing strip
-    const frontBumper = new THREE.Mesh(tGeo(makeChamferBox(0.18, 0.18, 1.66, 0.02)), bumperMat);
-    frontBumper.position.set(hl - 0.02, 0.36, 0);
-    bodyGroup.add(frontBumper);
-    const rearBumper = new THREE.Mesh(tGeo(makeChamferBox(0.18, 0.18, 1.66, 0.02)), bumperMat);
-    rearBumper.position.set(-hl + 0.02, 0.36, 0);
-    bodyGroup.add(rearBumper);
-    const sideTrim = new THREE.Mesh(tGeo(new THREE.BoxGeometry(len * 0.86, 0.06, 1.66)), bumperMat);
-    sideTrim.position.set(0, 0.52, 0);
-    bodyGroup.add(sideTrim);
-
-    // Wagon roof rails
-    if (isWagon) {
-      for (const rz of [-0.60, 0.60]) {
-        const rail = new THREE.Mesh(tGeo(new THREE.BoxGeometry(len * 0.52, 0.042, 0.042)), rimMat);
-        rail.position.set(-hl * 0.34, 1.44, rz);
+      for (const side of [-1, 1] as const) {
+        const rail = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(bedLength, 0.96, 0.10)),
+          truckBedMat
+        );
+        rail.position.set(bedCenterX, 1.57, side * (hw - 0.08));
+        rail.castShadow = true;
         bodyGroup.add(rail);
       }
-    }
+      const rearGate = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.12, 0.96, width * 0.94)),
+        truckBedMat
+      );
+      rearGate.position.set(-3.78, 1.57, 0);
+      bodyGroup.add(rearGate);
 
-    // Side mirrors
-    for (const sz of [-0.88, 0.88]) {
-      const m = new THREE.Mesh(mirrorGeo, bumperMat);
-      m.position.set(gh.frontBotX - 0.22, 0.90, sz);
-      bodyGroup.add(m);
-    }
+      const frontBulkhead = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.12, 0.96, width * 0.94)),
+        truckBedMat
+      );
+      frontBulkhead.position.set(0.30, 1.57, 0);
+      bodyGroup.add(frontBulkhead);
 
-    // Grille & Czech license plates (with EU blue side band)
-    const grille = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.08, 0.16, 0.86)), grilleMat);
-    grille.position.set(hl + 0.04, 0.58, 0);
-    bodyGroup.add(grille);
-    const fPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.1, 0.44)), plateMat);
-    fPlate.position.set(hl + 0.08, 0.36, 0);
-    bodyGroup.add(fPlate);
-    const fBand = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.055, 0.1, 0.06)), plateBandMat);
-    fBand.position.set(hl + 0.082, 0.36, -0.19);
-    bodyGroup.add(fBand);
-    const rPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.1, 0.44)), plateMat);
-    rPlate.position.set(-hl - 0.08, 0.36, 0);
-    bodyGroup.add(rPlate);
+      const cab = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(2.40, 1.92, width * 0.91)),
+        paintMat
+      );
+      cab.position.set(2.35, 1.55, 0);
+      cab.castShadow = true;
+      cab.receiveShadow = true;
+      bodyGroup.add(cab);
 
-    // Headlights & taillights
-    for (const lz of [-0.56, 0.56]) {
-      const headL = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.1, 0.16, 0.3)), headlightMat);
-      headL.position.set(hl + 0.04, 0.58, lz);
-      bodyGroup.add(headL);
+      const bonnet = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.76, 0.48, width * 0.90)),
+        paintMat
+      );
+      bonnet.position.set(3.92, 1.17, 0);
+      bonnet.castShadow = true;
+      bodyGroup.add(bonnet);
 
-      const tailL = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.1, 0.16, 0.34)), brakeLightMat);
-      tailL.position.set(-hl - 0.04, 0.58, lz);
-      bodyGroup.add(tailL);
-    }
-
-    // Subtle flicker-free headlight ground beam pool projected in front of bumper
-    const hPool = new THREE.Mesh(headlightPoolGeo, headlightPoolMat);
-    hPool.position.set(hl + 1.85, 0.056, 0);
-    hPool.renderOrder = 3;
-    g.add(hPool);
-
-    // 4 grounded faceted wheels with cross rims & wheel arches
-    const wheels: THREE.Object3D[] = [];
-    const wx = len * 0.31;
-    for (const [x, z] of [
-      [wx, 0.84],
-      [wx, -0.84],
-      [-wx, 0.84],
-      [-wx, -0.84],
-    ]) {
-      const arch = new THREE.Mesh(archGeo, archMat);
-      arch.position.set(x, 0.56, z > 0 ? 0.81 : -0.81);
-      bodyGroup.add(arch);
-
-      const wg = new THREE.Group();
-      wg.position.set(x, 0.32, z);
-      const tire = new THREE.Mesh(wheelGeo, tireMat);
-      tire.castShadow = true;
-      wg.add(tire);
-      const rim = new THREE.Mesh(rimGeo, rimMat);
-      wg.add(rim);
-      for (let sa = 0; sa < 2; sa++) {
-        const spoke = new THREE.Mesh(spokeGeo, bumperMat);
-        spoke.rotation.z = sa * (Math.PI / 2);
-        wg.add(spoke);
+      const windscreen = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.78, width * 0.78)),
+        glassMat
+      );
+      windscreen.position.set(3.575, 2.20, 0);
+      bodyGroup.add(windscreen);
+      for (const side of [-1, 1] as const) {
+        const sideGlass = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(1.25, 0.72, 0.035)),
+          glassMat
+        );
+        sideGlass.position.set(2.36, 2.18, side * (hw * 0.92));
+        bodyGroup.add(sideGlass);
+        const mirror = new THREE.Mesh(mirrorGeo, truckDarkMat);
+        mirror.position.set(3.08, 1.88, side * (hw + 0.18));
+        bodyGroup.add(mirror);
       }
-      const hub = new THREE.Mesh(hubGeo, rimMat);
-      wg.add(hub);
-      bodyGroup.add(wg);
-      wheels.push(wg);
+
+      const cabRoof = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(2.48, 0.14, width * 0.94)),
+        paintMat
+      );
+      cabRoof.position.set(2.34, 2.54, 0);
+      bodyGroup.add(cabRoof);
+
+      // Vertical spare wheel behind the cab.
+      const spare = new THREE.Mesh(trafficTruckWheelGeo, tireMat);
+      spare.position.set(0.58, 1.48, 0);
+      spare.rotation.z = Math.PI / 2;
+      bodyGroup.add(spare);
+      const spareRim = new THREE.Mesh(trafficTruckRimGeo, rimMat);
+      spareRim.position.copy(spare.position);
+      spareRim.rotation.copy(spare.rotation);
+      bodyGroup.add(spareRim);
+
+      const bumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.22, 0.22, width + 0.14, 0.025)),
+        truckDarkMat
+      );
+      bumper.position.set(hl - 0.02, 0.46, 0);
+      bodyGroup.add(bumper);
+      const grille = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.06, 0.45, 1.05)),
+        grilleMat
+      );
+      grille.position.set(hl - 0.12, 1.28, 0);
+      bodyGroup.add(grille);
+      for (const side of [-1, 1] as const) {
+        const lamp = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.08, 0.20, 0.30)),
+          headlightMat
+        );
+        lamp.position.set(hl - 0.10, 0.91, side * 0.91);
+        bodyGroup.add(lamp);
+        const rearLamp = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.10, 0.32, 0.18)),
+          brakeLightMat
+        );
+        rearLamp.position.set(-hl + 0.02, 1.19, side * (hw - 0.05));
+        bodyGroup.add(rearLamp);
+      }
+
+      const axleXs = [2.45, -1.08, -2.72];
+      for (const x of axleXs) {
+        for (const z of [-hw + 0.10, hw - 0.10]) {
+          const wg = new THREE.Group();
+          wg.position.set(x, 0.46, z);
+          const tire = new THREE.Mesh(trafficTruckWheelGeo, tireMat);
+          tire.castShadow = true;
+          wg.add(tire);
+          const rim = new THREE.Mesh(trafficTruckRimGeo, rimMat);
+          wg.add(rim);
+          const hub = new THREE.Mesh(hubGeo, rimMat);
+          wg.add(hub);
+          bodyGroup.add(wg);
+          // The same wheel angle drives all six wheels without accumulating objects.
+          (g.userData.trafficWheels ??= []).push(wg);
+        }
+      }
+    } else {
+      const gh = getCarGreenhouseBounds(len, isWagon);
+      // Distinct two-volume passenger-car shells; the Favorit has the longer upright hatch.
+      const lowerBody = new THREE.Mesh(tGeo(buildCarLowerBodyGeometry(len)), paintMat);
+      lowerBody.castShadow = true;
+      lowerBody.receiveShadow = true;
+      bodyGroup.add(lowerBody);
+
+      const greenhouse = new THREE.Mesh(
+        tGeo(buildCarGreenhouseGeometry(len, isWagon)),
+        glassMat
+      );
+      greenhouse.castShadow = false;
+      greenhouse.receiveShadow = true;
+      bodyGroup.add(greenhouse);
+
+      const roofCap = new THREE.Mesh(
+        tGeo(buildCarRoofCapGeometry(len, isWagon)),
+        paintMat
+      );
+      roofCap.castShadow = true;
+      bodyGroup.add(roofCap);
+
+      for (const side of [-1, 1] as const) {
+        addSlopedPillar(bodyGroup, gh.frontBotX, gh.yBot, gh.frontTopX, gh.yTop, side * 0.764, 0.068, paintMat);
+        addSlopedPillar(bodyGroup, gh.rearBotX, gh.yBot, gh.rearTopX, gh.yTop, side * 0.764, 0.095, paintMat);
+        const bPillarX = isFavorit ? -0.10 : -0.06;
+        addSlopedPillar(bodyGroup, bPillarX, gh.yBot, bPillarX, gh.yTop, side * 0.764, 0.072, archMat);
+        if (isFavorit) {
+          const dPillarX = -hl * 0.48;
+          addSlopedPillar(bodyGroup, dPillarX, gh.yBot, dPillarX, gh.yTop, side * 0.764, 0.072, archMat);
+        }
+        const sill = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(gh.frontBotX - gh.rearBotX, 0.032, 0.04)),
+          archMat
+        );
+        sill.position.set((gh.frontBotX + gh.rearBotX) * 0.5, gh.yBot + 0.025, side * 0.764);
+        bodyGroup.add(sill);
+      }
+
+      const bumperMat = isVb || car.bodyStyle === 'skoda_105' ? rimMat : archMat;
+      const frontBumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.18, 0.18, width + 0.06, 0.02)),
+        bumperMat
+      );
+      frontBumper.position.set(hl - 0.02, 0.36, 0);
+      bodyGroup.add(frontBumper);
+      const rearBumper = new THREE.Mesh(
+        tGeo(makeChamferBox(0.18, 0.18, width + 0.06, 0.02)),
+        bumperMat
+      );
+      rearBumper.position.set(-hl + 0.02, 0.36, 0);
+      bodyGroup.add(rearBumper);
+
+      const sideTrim = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(len * 0.82, 0.055, 0.035)),
+        bumperMat
+      );
+      for (const side of [-1, 1] as const) {
+        const trim = sideTrim.clone();
+        trim.position.set(0, 0.54, side * (width * 0.5 + 0.012));
+        bodyGroup.add(trim);
+        const mirror = new THREE.Mesh(mirrorGeo, bumperMat);
+        mirror.position.set(gh.frontBotX - 0.22, 0.90, side * (width * 0.5 + 0.08));
+        bodyGroup.add(mirror);
+
+        const tailLamp = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.10, 0.17, 0.22)),
+          brakeLightMat
+        );
+        tailLamp.position.set(-hl - 0.04, 0.58, side * (width * 0.5 - 0.24));
+        bodyGroup.add(tailLamp);
+      }
+
+      const grille = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.08, 0.16, width * 0.42)),
+        grilleMat
+      );
+      grille.position.set(hl + 0.04, 0.58, 0);
+      bodyGroup.add(grille);
+
+      const frontPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.1, 0.44)), plateMat);
+      frontPlate.position.set(hl + 0.08, 0.36, 0);
+      bodyGroup.add(frontPlate);
+      const rearPlate = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.05, 0.1, 0.44)), plateMat);
+      rearPlate.position.set(-hl - 0.08, 0.36, 0);
+      bodyGroup.add(rearPlate);
+
+      for (const side of [-1, 1] as const) {
+        if (car.bodyStyle === 'skoda_105') {
+          const lamp = new THREE.Mesh(
+            tGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.07, 12)),
+            headlightMat
+          );
+          lamp.rotation.z = Math.PI / 2;
+          lamp.position.set(hl + 0.045, 0.61, side * 0.48);
+          bodyGroup.add(lamp);
+        } else {
+          const lamp = new THREE.Mesh(
+            tGeo(new THREE.BoxGeometry(0.08, 0.17, 0.25)),
+            headlightMat
+          );
+          lamp.position.set(hl + 0.04, 0.60, side * (width * 0.5 - 0.25));
+          bodyGroup.add(lamp);
+        }
+      }
+
+      if (isVb) {
+        const servicePanel = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(1.55, 0.25, 0.038)),
+          serviceYellowMat
+        );
+        for (const side of [-1, 1] as const) {
+          const panel = servicePanel.clone();
+          panel.position.set(-0.02, 0.64, side * (width * 0.5 + 0.017));
+          bodyGroup.add(panel);
+          const badge = new THREE.Mesh(
+            tGeo(new THREE.PlaneGeometry(0.42, 0.22)),
+            trafficVbBadgeMat
+          );
+          badge.position.set(-0.02, 0.65, side * (width * 0.5 + 0.041));
+          if (side < 0) badge.rotation.y = Math.PI;
+          bodyGroup.add(badge);
+        }
+        const beaconBase = new THREE.Mesh(
+          tGeo(new THREE.BoxGeometry(0.44, 0.05, 0.18)),
+          archMat
+        );
+        beaconBase.position.set(0.04, 1.46, 0);
+        bodyGroup.add(beaconBase);
+        const blueMat = lpMat({
+          color: 0x2b6cb0,
+          emissive: 0x1645bd,
+          emissiveIntensity: 0.25,
+          roughness: 0.24,
+        });
+        const redMat = lpMat({
+          color: 0x9b3730,
+          emissive: 0x8b1e2d,
+          emissiveIntensity: 0.12,
+          roughness: 0.26,
+        });
+        roofBeaconMaterials.push(blueMat, redMat);
+        const blue = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.095, 8, 6)), blueMat);
+        blue.position.set(-0.10, 1.55, 0);
+        bodyGroup.add(blue);
+        const red = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.095, 8, 6)), redMat);
+        red.position.set(0.17, 1.55, 0);
+        bodyGroup.add(red);
+      }
+    }
+
+    // Headlight pool: a single, depth-tested decal above the asphalt.
+    const headlightPool = new THREE.Mesh(headlightPoolGeo, headlightPoolMat);
+    headlightPool.position.set(hl + (isTruck ? 3.4 : 1.85), 0.052, 0);
+    headlightPool.renderOrder = 2;
+    g.add(headlightPool);
+
+    const wheels: THREE.Object3D[] = isTruck
+      ? (g.userData.trafficWheels as THREE.Object3D[])
+      : [];
+
+    if (!isTruck) {
+      const wx = len * 0.31;
+      for (const [x, z] of [
+        [wx, width * 0.5 + 0.025],
+        [wx, -width * 0.5 - 0.025],
+        [-wx, width * 0.5 + 0.025],
+        [-wx, -width * 0.5 - 0.025],
+      ]) {
+        const wheel = new THREE.Group();
+        wheel.position.set(x, 0.30, z);
+        const tire = new THREE.Mesh(wheelGeo, tireMat);
+        tire.castShadow = true;
+        wheel.add(tire);
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        wheel.add(rim);
+        for (let sa = 0; sa < 2; sa++) {
+          const spoke = new THREE.Mesh(spokeGeo, bumperMat);
+          spoke.rotation.z = sa * (Math.PI / 2);
+          wheel.add(spoke);
+        }
+        wheel.add(new THREE.Mesh(hubGeo, rimMat));
+        bodyGroup.add(wheel);
+        wheels.push(wheel);
+      }
     }
 
     g.rotation.y = car.dir === 1 ? 0 : Math.PI;
     root.add(g);
-    carVisuals.push({ root: g, bodyGroup, wheels, brakeLightMat, headlightPoolMat });
+    carVisuals.push({ root: g, bodyGroup, wheels, brakeLightMat, headlightPoolMat, roofBeaconMaterials });
   }
 
   // --- 4. Build 3 sleek low-poly cats ---
