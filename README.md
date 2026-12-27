@@ -1,46 +1,62 @@
 # Movement Animset Clone — Unity Locomotion Studio
 
-Procedurální 3D sandbox pro testování humanoidní lokomoce, animací, prostředí a vozidel. Součástí je náhled generovaného Unity UPM balíčku v čistém C#.
+Procedurální 3D sandbox pro humanoidní lokomoci, české sídliště, dobové automobily, situační NPC, prostředí a export Unity UPM balíčku.
 
-## Spuštění
+## Spuštění na Windows
 
-Požadavky: Bun 1.4.3 a kompatibilní prohlížeč s WebGL2.
+Požadavky: Bun 1.4.3 a prohlížeč s WebGL2.
 
-```bash
+```powershell
 bun install --frozen-lockfile
 bun run dev
 ```
 
+Vývojový server používá `http://localhost:3000`. Pokud už stejný projekt na tomto portu běží, otevři existující adresu místo spouštění druhé instance. Teprve osiřelý proces ukonči podle PID, který vypíše Vite.
+
 ## Kontrola a produkční build
 
-```bash
+```powershell
 bun run lint
 bun run test
 bun run build
 bun run preview
 ```
 
-GitHub Actions při každém pushi do `main` automaticky ověřuje zamčenou instalaci, TypeScript, core testy a produkční build.
+GitHub Actions při každém pushi do `main` ověřuje zamčenou instalaci, TypeScript, testy jádra i scény a produkční build.
 
 ## Kamery
-
-Aplikace používá tři hlavní kamerové režimy:
 
 | Režim | Použití |
 | --- | --- |
 | `ISO` | Přehled světa a stavba; ortografická kamera, zoom a čtyři směry po 90°. |
-| `3RD` | Univerzální kamera za postavou nebo vozidlem; plynulé rozhlížení a zoom. |
+| `3RD` | Univerzální kamera za postavou nebo autem; myší / pravou páčkou se rozhlíží, kolečkem zoomuje. |
 | `1ST` | Pohled z očí postavy nebo kokpitu. |
 
-`V` přepíná ISO → 3RD → 1ST. V ISO otáčí `Z` / `X`, v 3RD se rozhlíží myší nebo pravou páčkou gamepadu a vzdálenost upravuje kolečko. Při vstupu do interiéru se ISO automaticky přepne na 1ST a po odchodu se obnoví předchozí venkovní režim.
+`V` přepíná ISO → 3RD → 1ST. V ISO otáčí `Z` / `X`. Při vstupu do interiéru se ISO přepne na 1ST a po odchodu se obnoví venkovní režim. Staré filmové záběry s Orbit, Follow, Shoulder, Dolly nebo Free-Fly se převedou na 3RD.
 
-Starší uložené scénáře s režimy Orbit, Follow, Shoulder, Dolly nebo Free-Fly se při načtení převedou na univerzální 3RD. Záběry a časování scénáře zůstávají zachované.
+## Miniature / tilt-shift post-processing
 
-## Tilt-shift / Miniatura
+V ISO herním pohledu vytváří hloubkový tilt-shift ostrou horizontální rovinu a plynulé rozostření popředí i pozadí. Bere hloubku ze stávajícího SSAO bufferu, takže nepřidává další depth render. Síla efektu se nastavuje v `Nastavení → Světla a post-processing`.
 
-Post-processing využívá hloubkový buffer, který už vzniká pro SSAO. V ISO režimu vytváří horizontální ostrou rovinu a plynulé rozostření popředí i pozadí. Hloubkové vážení omezuje rozmazávání hran objektů; jemně zvýšený mikrokontrast a saturace doplňují realistický miniature look.
+## Živý svět a kolize
 
-Efekt lze vypnout nebo upravit v `Nastavení → Světla a post-processing → Tilt-shift / Miniatura`. Ve 3RD, 1ST a režimu stavby je záměrně vypnutý, aby nerušil běžné hraní ani přesné umisťování objektů.
+- NPC mají samostatné trasy, idle dýchání, mrkání, konverzaci, nakupování, čtení, kontrolu telefonu, prodej novin, zametání, kuřáckou pauzu, krmení holubů a pozdravy.
+- Prodejce novin zůstává u stánku, drží bitmapové noviny a používá vlastní prodejní smyčku.
+- NPC, psi, kočky a auta používají hmotnostní kolize. Davové oddělení běží v několika iteracích a znovu se stabilizuje po pohybu dopravy a zvířat.
+- Statické překážky používají výškové kolizní testy a slučování dotýkajících se footprintů. Editor stavby kontroluje skutečný půdorys prvku a brání překrývání objektů.
+
+## Dobová vozidla
+
+- `Škoda 105 / 120`: zadní motorová rodina s kulatými světly a zadními chladicími žebry.
+- `Škoda Favorit`: samostatná hatchback silueta, dveřní prolisy a zadní stěrač.
+- `VB 120`: dobové žluto-modré značení a blikající modro-červený maják.
+- `Tatra 815 S1`: vysoká kabina, 6×6 podvozek, rezervní kolo, sklopná korba, výztuhy a schůdky.
+
+Modelové detaily jsou vizuální; fyzikální hitboxy zůstávají řízené samostatnými rozměry `VehicleSpec`.
+
+## Bitmapové materiály
+
+`src/scene/bitmapMaterials.ts` poskytuje palety `czechoslovak-80s`, `newspaper`, `vb-police`, `tatra-industrial`, `favorit-80s` a `crt-monitor`. Režim `pixel` používá nearest texel sampling a mipmapy; `smooth` používá lineární filtrování pro hladší povrchy. Palety jsou sdílené a typově kontrolované.
 
 ## Technologie
 
@@ -48,9 +64,5 @@ Efekt lze vypnout nebo upravit v `Nastavení → Světla a post-processing → T
 - Vite
 - Three.js / WebGL2
 - Tailwind CSS
-- Bun a TSX test runner
+- Bun + TSX test runner
 - JSZip pro export Unity balíčku
-
-## Unity export
-
-Panel Balíček generuje zdrojové soubory UPM balíčku, metadata a ukázkové C# skripty. Vygenerovaný balíček je nutné následně importovat a ověřit v cílové verzi Unity Editoru.
