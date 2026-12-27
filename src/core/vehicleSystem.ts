@@ -1008,6 +1008,18 @@ export function stepVehicleSystem(
       if (!collided) break;
     }
 
+    // Static contacts can remove the forward or lateral component; refresh HUD/AI
+    // speed values immediately instead of exposing one stale frame after impact.
+    const postStaticForward = getVehicleForward(v.yaw);
+    v.speedMs = v.vx * postStaticForward.fx + v.vz * postStaticForward.fz;
+    v.lateralSpeedMs = v.vx * postStaticForward.rx + v.vz * postStaticForward.rz;
+    v.speedKmh = Math.abs(v.speedMs) * 3.6;
+    v.slipAngle =
+      Math.abs(v.speedMs) > 1.8
+        ? Math.atan2(v.lateralSpeedMs, Math.max(0.5, Math.abs(v.speedMs)))
+        : 0;
+    v.isDrifting = Math.abs(v.speedMs) > 5.0 && Math.abs(v.slipAngle) > 0.21;
+
     // Vehicle-to-vehicle contact uses both rotated footprints and their real masses.
     if (livingWorld) {
       for (const tc of livingWorld.cars) {
