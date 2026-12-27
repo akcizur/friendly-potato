@@ -240,11 +240,6 @@ const VIEW_MODE_LABELS: Record<CameraViewMode, string> = {
   iso: 'Kamera: Izometrická (ISO)',
   third: 'Kamera: Třetí osoba (3RD)',
   first: 'Kamera: První osoba (1ST)',
-  orbit: 'Kamera: Orbit kolem postavy',
-  follow: 'Kamera: Dynamické sledování',
-  shoulder: 'Kamera: Přes rameno',
-  dolly: 'Kamera: Filmový dolly nájezd',
-  freefly: 'Kamera: Volný průlet',
 };
 
 const _snapTarget = new THREE.Vector3();
@@ -692,7 +687,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   const cycleCameraViewRef = useRef<() => void>(() => {});
   const cycleCameraView = () => {
-    const order: CameraViewMode[] = ['iso', 'third', 'first', 'orbit', 'follow', 'shoulder', 'dolly', 'freefly'];
+    const order: CameraViewMode[] = ['iso', 'third', 'first'];
     const cur = cameraViewModeRef.current;
     const next = order[(order.indexOf(cur) + 1) % order.length];
     switchCameraView(next, true);
@@ -1372,12 +1367,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let fpwPitch = -0.04;
     let thirdCamDist = 5.4;
     let thirdCamInitialized = false;
-    let orbitYaw = 0.65;
-    let orbitPitch = -0.34;
-    let orbitDist = 6.2;
-    let dollyAngle = 0;
-    const freeflyPos = new THREE.Vector3(0, 4.5, 11);
-    let freeflyInitialized = false;
     let isFpwDragging = false;
     let fpwDragLastX = 0;
     let fpwDragLastY = 0;
@@ -1600,19 +1589,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           return ml.acceleration > 0 ? 1 + Math.min(1.6, mag * 0.04) * ml.acceleration : 1;
         };
         const ySign = ml.invertY ? -1 : 1;
-        const isOrbitLike = cameraViewModeRef.current === 'orbit';
-        const minP = cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' ? -0.78 : -1.25;
-        const maxP = cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' ? 0.32 : 1.25;
+        const minP = cameraViewModeRef.current === 'third' ? -0.78 : -1.25;
+        const maxP = cameraViewModeRef.current === 'third' ? 0.32 : 1.25;
         if (document.pointerLockElement === renderer.domElement) {
           const dx = e.movementX * ml.sensitivity * accelFactor(e.movementX);
           const dy = e.movementY * ml.sensitivity * accelFactor(e.movementY) * ySign;
-          if (isOrbitLike) {
-            orbitYaw -= dx * 0.0032;
-            orbitPitch = Math.max(-1.05, Math.min(0.18, orbitPitch - dy * 0.0028));
-          } else {
-            fpwYaw -= dx * 0.0028;
-            fpwPitch = Math.max(minP, Math.min(maxP, fpwPitch - dy * 0.0024));
-          }
+          fpwYaw -= dx * 0.0028;
+          fpwPitch = Math.max(minP, Math.min(maxP, fpwPitch - dy * 0.0024));
           return;
         }
         if (isFpwDragging) {
@@ -1622,13 +1605,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           fpwDragLastY = e.clientY;
           const dx = rawDx * ml.sensitivity * accelFactor(rawDx);
           const dy = rawDy * ml.sensitivity * accelFactor(rawDy) * ySign;
-          if (isOrbitLike) {
-            orbitYaw -= dx * 0.0056;
-            orbitPitch = Math.max(-1.05, Math.min(0.18, orbitPitch - dy * 0.0046));
-          } else {
-            fpwYaw -= dx * 0.0048;
-            fpwPitch = Math.max(minP, Math.min(maxP, fpwPitch - dy * 0.0042));
-          }
+          fpwYaw -= dx * 0.0048;
+          fpwPitch = Math.max(minP, Math.min(maxP, fpwPitch - dy * 0.0042));
           return;
         }
       }
@@ -1796,15 +1774,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     // Zoom-to-Cursor in ISO, chase-distance zoom in 3RD
     const onWheel = (e: WheelEvent) => {
       if (studioDrawerRef.current !== 'none') return;
-      if ((cameraViewModeRef.current === 'first' || cameraViewModeRef.current === 'dolly') && !buildModeRef.current) return;
-      if ((cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' || cameraViewModeRef.current === 'follow') && !buildModeRef.current) {
+      if (cameraViewModeRef.current === 'first' && !buildModeRef.current) return;
+      if (cameraViewModeRef.current === 'third' && !buildModeRef.current) {
         e.preventDefault();
         thirdCamDist = Math.max(2.2, Math.min(10.5, thirdCamDist + (e.deltaY > 0 ? 0.55 : -0.55)));
-        return;
-      }
-      if (cameraViewModeRef.current === 'orbit' && !buildModeRef.current) {
-        e.preventDefault();
-        orbitDist = Math.max(2.6, Math.min(18, orbitDist + (e.deltaY > 0 ? 0.75 : -0.75)));
         return;
       }
       e.preventDefault();
@@ -2059,13 +2032,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           fpwPitch = pendingSync.next === 'third' ? -0.24 : -0.04;
           isPanning = false;
           thirdCamInitialized = false;
-          if (pendingSync.next === 'orbit') {
-            orbitYaw = s.yaw + 0.55;
-            orbitPitch = -0.32;
-          }
-          if (pendingSync.next === 'freefly') {
-            freeflyInitialized = false;
-          }
         }
       }
 
@@ -2230,7 +2196,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         activePreset,
         reducedEffectsRef.current ? { ...pf, motionBlur: false, dof: false } : pf,
         reducedEffectsRef.current ? 0 : sprintFactor,
-        !reducedEffectsRef.current && (effectiveView === 'dolly' || effectiveView === 'orbit')
+        !reducedEffectsRef.current && effectiveView === 'iso'
       );
       doorwayLumenLight.intensity =
         (activePreset.id === 'neon_night' ? 13.5 : 8.2) + Math.sin(s.elapsed * 0.9) * 0.4;
@@ -2438,18 +2404,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
 
-      // Active vehicle target so ALL 8 camera views (ISO, 1ST Cockpit, 3RD, Follow, Shoulder, Orbit, Dolly, Fly) work smoothly for driving & RC!
+      // The same 3RD / 1ST camera rigs follow both the player and the active vehicle.
       const activeCamCar =
         vehicleSys.controlMode !== 'foot' && vehicleSys.activeId
           ? vehicleSys.vehicles[vehicleSys.activeId]
           : null;
       const carFx = activeCamCar ? Math.cos(activeCamCar.yaw) : 0;
       const carFz = activeCamCar ? -Math.sin(activeCamCar.yaw) : 0;
-      const carRx = activeCamCar ? Math.sin(activeCamCar.yaw) : 1;
-      const carRz = activeCamCar ? Math.cos(activeCamCar.yaw) : 0;
-      const focusTargetX = activeCamCar ? activeCamCar.x : s.x;
-      const focusTargetY = activeCamCar ? activeCamCar.y : s.y;
-      const focusTargetZ = activeCamCar ? activeCamCar.z : s.z;
 
       // Subtle dynamic FOV punch while sprinting OR accelerating a car in perspective views
       if (isPerspectiveView) {
@@ -2597,164 +2558,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           fpwCamera.lookAt(_thirdLookTarget);
           fpwCamera.updateMatrixWorld(true);
         }
-      } else if (effectiveView === 'follow') {
-        if (activeCamCar) {
-          const dist = 6.8;
-          _thirdLookTarget.set(activeCamCar.x + carFx * 3.0, activeCamCar.y + 0.9, activeCamCar.z + carFz * 3.0);
-          _thirdCamGoal.set(
-            activeCamCar.x - carFx * dist,
-            activeCamCar.y + 2.75,
-            activeCamCar.z - carFz * dist
-          );
-        } else {
-          const speedMag = Math.hypot(s.vx, s.vz);
-          if (speedMag > 0.35) {
-            const moveHeading = Math.atan2(s.vx, s.vz) + Math.PI;
-            fpwYaw = dampAngleRad(fpwYaw, moveHeading, 4.2, camDt);
-          }
-          const targetY = s.y + 1.48;
-          const dist = Math.max(3.6, thirdCamDist);
-          _thirdLookTarget.set(s.x, targetY, s.z);
-          _thirdCamGoal.set(
-            s.x + Math.sin(fpwYaw) * dist,
-            Math.max(s.groundHeight + 1.15, targetY + 1.45),
-            s.z + Math.cos(fpwYaw) * dist
-          );
-        }
-        if (!thirdCamInitialized) {
-          _thirdCamPos.copy(_thirdCamGoal);
-          thirdCamInitialized = true;
-        } else {
-          _thirdCamPos.lerp(_thirdCamGoal, 1 - Math.exp(-9 * camDt));
-        }
-        fpwCamera.position.copy(_thirdCamPos);
-        fpwCamera.lookAt(_thirdLookTarget);
-        fpwCamera.updateMatrixWorld(true);
-      } else if (effectiveView === 'shoulder') {
-        if (activeCamCar) {
-          // Dramatic low rear-quarter wheel / bumper action camera
-          _thirdLookTarget.set(activeCamCar.x + carFx * 3.4, activeCamCar.y + 0.72, activeCamCar.z + carFz * 3.4);
-          _thirdCamGoal.set(
-            activeCamCar.x - carFx * 4.4 + carRx * 1.95,
-            activeCamCar.y + 1.38,
-            activeCamCar.z - carFz * 4.4 + carRz * 1.95
-          );
-        } else {
-          const dist = Math.min(3.2, Math.max(2.0, thirdCamDist * 0.46));
-          const sideOffset = 0.62;
-          const clampedPitch = Math.max(-0.52, Math.min(0.32, fpwPitch));
-          const targetY = s.y + (s.isCrouching ? 1.12 : 1.52);
-          const rightX = Math.cos(fpwYaw);
-          const rightZ = -Math.sin(fpwYaw);
-          _thirdLookTarget.set(
-            s.x + rightX * sideOffset * 0.65 - Math.sin(fpwYaw) * 2.4,
-            targetY - Math.sin(clampedPitch) * 1.1,
-            s.z + rightZ * sideOffset * 0.65 - Math.cos(fpwYaw) * 2.4
-          );
-          _thirdCamGoal.set(
-            s.x + rightX * sideOffset + Math.sin(fpwYaw) * dist,
-            Math.max(s.groundHeight + 0.85, targetY - Math.sin(clampedPitch) * dist * 0.65),
-            s.z + rightZ * sideOffset + Math.cos(fpwYaw) * dist
-          );
-        }
-        if (!thirdCamInitialized) {
-          _thirdCamPos.copy(_thirdCamGoal);
-          thirdCamInitialized = true;
-        } else {
-          _thirdCamPos.lerp(_thirdCamGoal, 1 - Math.exp(-18 * camDt));
-        }
-        fpwCamera.position.copy(_thirdCamPos);
-        fpwCamera.lookAt(_thirdLookTarget);
-        fpwCamera.updateMatrixWorld(true);
-      } else if (effectiveView === 'orbit') {
-        const targetY = focusTargetY + (activeCamCar ? 0.95 : 1.25);
-        const effDist = activeCamCar ? Math.max(6.2, orbitDist) : orbitDist;
-        const horiz = effDist * Math.cos(orbitPitch);
-        let cx = focusTargetX + Math.sin(orbitYaw) * horiz;
-        let cy = Math.max(0.85, targetY - Math.sin(orbitPitch) * effDist);
-        let cz = focusTargetZ + Math.cos(orbitYaw) * horiz;
-        // Pull orbit camera cleanly in front of any building wall along the ray
-        for (let st = 1; st <= 12; st++) {
-          const u = st / 12;
-          const px = focusTargetX + (cx - focusTargetX) * u;
-          const py = targetY + (cy - targetY) * u;
-          const pz = focusTargetZ + (cz - focusTargetZ) * u;
-          let hit = false;
-          for (let bi = 0; bi < COURSE.buildings.length; bi++) {
-            const b = COURSE.buildings[bi];
-            if (px > b.xMin - 0.45 && px < b.xMax + 0.45 && pz > b.zMin - 0.45 && pz < b.zMax + 0.45 && py < b.height + 0.8) {
-              hit = true;
-              break;
-            }
-          }
-          if (hit) {
-            const safeU = Math.max(0.28, (st - 1) / 12);
-            cx = focusTargetX + (cx - focusTargetX) * safeU;
-            cy = Math.max(1.1, targetY + (cy - targetY) * safeU);
-            cz = focusTargetZ + (cz - focusTargetZ) * safeU;
-            break;
-          }
-        }
-        _thirdLookTarget.set(focusTargetX, targetY, focusTargetZ);
-        fpwCamera.position.set(cx, cy, cz);
-        fpwCamera.lookAt(_thirdLookTarget);
-        fpwCamera.updateMatrixWorld(true);
-      } else if (effectiveView === 'dolly') {
-        dollyAngle += camDt * 0.24;
-        const targetY = focusTargetY + (activeCamCar ? 0.92 : 1.22);
-        let cx: number;
-        let cy: number;
-        let cz: number;
-        if (activeCamCar) {
-          // Cinematic street-corridor tracking dolly that sweeps around the car without entering buildings
-          const sweepX = Math.cos(dollyAngle) * 7.6;
-          const sweepZ = Math.sin(dollyAngle) * 3.1;
-          cx = focusTargetX + sweepX;
-          cy = Math.max(1.65, targetY + 1.55 + Math.sin(dollyAngle * 0.8) * 0.55);
-          cz = Math.max(COURSE.road.zMin - 0.6, Math.min(COURSE.road.zMax + 0.6, focusTargetZ + sweepZ));
-        } else {
-          const dollyR = 7.2 + Math.sin(dollyAngle * 0.5) * 1.4;
-          cx = focusTargetX + Math.sin(dollyAngle) * dollyR;
-          cy = Math.max(1.2, targetY + 1.85 + Math.sin(dollyAngle * 0.7) * 0.75);
-          cz = focusTargetZ + Math.cos(dollyAngle) * dollyR;
-        }
-        // Prevent building wall clipping in dolly view too
-        for (let st = 1; st <= 12; st++) {
-          const u = st / 12;
-          const px = focusTargetX + (cx - focusTargetX) * u;
-          const py = targetY + (cy - targetY) * u;
-          const pz = focusTargetZ + (cz - focusTargetZ) * u;
-          let hit = false;
-          for (let bi = 0; bi < COURSE.buildings.length; bi++) {
-            const b = COURSE.buildings[bi];
-            if (px > b.xMin - 0.45 && px < b.xMax + 0.45 && pz > b.zMin - 0.45 && pz < b.zMax + 0.45 && py < b.height + 0.8) {
-              hit = true;
-              break;
-            }
-          }
-          if (hit) {
-            const safeU = Math.max(0.32, (st - 1) / 12);
-            cx = focusTargetX + (cx - focusTargetX) * safeU;
-            cy = Math.max(1.4, targetY + (cy - targetY) * safeU);
-            cz = focusTargetZ + (cz - focusTargetZ) * safeU;
-            break;
-          }
-        }
-        _thirdLookTarget.set(focusTargetX, targetY, focusTargetZ);
-        fpwCamera.position.set(cx, cy, cz);
-        fpwCamera.lookAt(_thirdLookTarget);
-        fpwCamera.updateMatrixWorld(true);
-      } else if (effectiveView === 'freefly') {
-        if (!freeflyInitialized) {
-          freeflyPos.set(focusTargetX + Math.sin(fpwYaw) * 6.5, focusTargetY + 3.2, focusTargetZ + Math.cos(fpwYaw) * 6.5);
-          freeflyInitialized = true;
-        }
-        fpwCamera.position.copy(freeflyPos);
-        fpwCamera.rotation.set(fpwPitch, fpwYaw, 0, 'YXZ');
-        fpwCamera.updateMatrixWorld(true);
       }
 
-      // Smoothly enter perspective views (1ST / 3RD / Follow / Shoulder / Orbit / Dolly / Freefly).
+      // Smoothly enter perspective views (1ST / 3RD).
+
       if (cameraModeTransitionActive && cameraModeTransitionTarget !== 'iso') {
         cameraModeTransitionElapsed += camDt;
         const t = smoothstep01(Math.min(1, cameraModeTransitionElapsed / cameraModeTransitionDuration));
@@ -2966,17 +2773,14 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           }
           if (gp.edges.resetCamPressed) {
             if (cameraViewModeRef.current !== 'iso') {
-              fpwPitch = cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' ? -0.24 : -0.04;
+              fpwPitch = cameraViewModeRef.current === 'third' ? -0.24 : -0.04;
             } else {
               handleFocusHome();
             }
           }
-          if (cameraViewModeRef.current === 'orbit') {
-            if (Math.abs(gp.panX) > 0.01) orbitYaw -= gp.panX * 2.4 * rawDt;
-            if (Math.abs(gp.panY) > 0.01) orbitPitch = Math.max(-1.05, Math.min(0.18, orbitPitch + gp.panY * 1.75 * rawDt));
-          } else if (cameraViewModeRef.current !== 'iso') {
-            const minP = cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' ? -0.78 : -1.25;
-            const maxP = cameraViewModeRef.current === 'third' || cameraViewModeRef.current === 'shoulder' ? 0.32 : 1.25;
+          if (cameraViewModeRef.current !== 'iso') {
+            const minP = cameraViewModeRef.current === 'third' ? -0.78 : -1.25;
+            const maxP = cameraViewModeRef.current === 'third' ? 0.32 : 1.25;
             if (Math.abs(gp.panX) > 0.01) fpwYaw -= gp.panX * 2.4 * rawDt;
             if (Math.abs(gp.panY) > 0.01) fpwPitch = Math.max(minP, Math.min(maxP, fpwPitch + gp.panY * 1.75 * rawDt));
           } else if (Math.abs(gp.zoomDelta) > 0.01) {
@@ -2996,11 +2800,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         if (allowInput && cameraViewModeRef.current !== 'iso' && !buildModeRef.current) {
           const turnDir = (pressedKeys.has(kb.camLeft) ? 1 : 0) - (pressedKeys.has(kb.camRight) ? 1 : 0);
           if (turnDir !== 0) {
-            if (cameraViewModeRef.current === 'orbit') {
-              orbitYaw += turnDir * 2.1 * rawDt;
-            } else {
-              fpwYaw += turnDir * 2.25 * rawDt;
-            }
+            fpwYaw += turnDir * 2.25 * rawDt;
           }
         }
 
@@ -3013,19 +2813,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             (pressedKeys.has(kb.moveBackward) || pressedKeys.has('ArrowDown') ? 1 : 0)
           : 0;
 
-        // Detached Free-Fly camera movement when cameraViewMode === 'freefly'
-        if (allowInput && cameraViewModeRef.current === 'freefly' && !buildModeRef.current) {
-          const flySpeed = (pressedKeys.has(kb.sprint) || pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight') ? 14 : 6.5) * rawDt;
-          fpwCamera.getWorldDirection(_camForward);
-          _camRight.crossVectors(_camForward, fpwCamera.up).normalize();
-          if (kbdY !== 0) freeflyPos.addScaledVector(_camForward, kbdY * flySpeed);
-          if (kbdX !== 0) freeflyPos.addScaledVector(_camRight, kbdX * flySpeed);
-          if (pressedKeys.has('Space')) freeflyPos.y += flySpeed;
-          if (pressedKeys.has(kb.crouch)) freeflyPos.y = Math.max(0.8, freeflyPos.y - flySpeed);
-        }
-
         const touchIn = touchInputRef.current;
-        const kbdMag = cameraViewModeRef.current === 'freefly' ? 0 : Math.hypot(kbdX, kbdY);
+        const kbdMag = Math.hypot(kbdX, kbdY);
         const touchMag = allowInput ? Math.hypot(touchIn.moveX, touchIn.moveY) : 0;
         const gpMag = allowInput ? gp.moveMagnitude : 0;
 
@@ -3071,8 +2860,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           let clickSprint = false;
 
           // Manual keyboard / gamepad / touch input cancels click-to-move immediately
-          if (!allowInput || screenX !== 0 || screenY !== 0 || cameraViewModeRef.current === 'freefly') {
-            if (clickMoveTarget && (screenX !== 0 || screenY !== 0 || cameraViewModeRef.current === 'freefly')) {
+          if (!allowInput || screenX !== 0 || screenY !== 0) {
+            if (clickMoveTarget && (screenX !== 0 || screenY !== 0)) {
               clickMoveTarget = null;
               targetMarkerGroup.visible = false;
             }
@@ -3285,8 +3074,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             const canSprintNow = eqSt ? eqSt.canSprint : true;
 
             const input: InputSnapshot = {
-              moveX: cameraViewModeRef.current === 'freefly' ? 0 : mapped.moveX,
-              moveZ: cameraViewModeRef.current === 'freefly' ? 0 : mapped.moveZ,
+              moveX: mapped.moveX,
+              moveZ: mapped.moveZ,
               sprint:
                 allowInput &&
                 canSprintNow &&
@@ -3791,11 +3580,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   { id: 'iso', label: 'ISO' },
                   { id: 'third', label: '3RD' },
                   { id: 'first', label: '1ST' },
-                  { id: 'orbit', label: 'ORB' },
-                  { id: 'follow', label: 'FOL' },
-                  { id: 'shoulder', label: 'RAM' },
-                  { id: 'dolly', label: 'DLY' },
-                  { id: 'freefly', label: 'FLY' },
                 ] as Array<{ id: CameraViewMode; label: string }>
               ).map((m) => (
                 <button
@@ -4083,9 +3867,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   ? `${cameraViewMode.toUpperCase()} · LS pohyb · RS rozhlížení · R3 vyrovnat · V kamera`
                   : inputDevice === 'touch'
                     ? `${cameraViewMode.toUpperCase()} · Joystick pohyb · Táhnutí rozhlížení · V kamera`
-                    : cameraViewMode === 'freefly'
-                      ? 'FLY · WASD let · Space/C výška · Shift zrychlení · Myš rozhlížení · V kamera'
-                      : `${cameraViewMode.toUpperCase()} · WASD pohyb · Shift běh · Myš rozhlížení · Z/X otočit · V kamera${cameraViewMode === 'third' || cameraViewMode === 'orbit' || cameraViewMode === 'follow' || cameraViewMode === 'shoulder' ? ' · Kolečko zoom' : ''}`
+                    : `${cameraViewMode.toUpperCase()} · WASD pohyb · Shift běh · Myš rozhlížení · Kolečko zoom · V kamera`
                 : `${glyphs.hintGameplay} · V kamera`}
           </div>
         </div>
