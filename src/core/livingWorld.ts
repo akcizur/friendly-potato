@@ -15,7 +15,7 @@ import {
 
 /**
  * Pure TypeScript simulation for the living Czech sídliště:
- * - 10 NPCs with real-life daily routines (walking, shopping at 3 shops, resting, chatting, dog walking)
+ * - 11 NPCs with real-life daily routines (walking, shopping at 3 shops, resting, chatting, dog walking)
  * - 2 leashed dogs attached to 2 NPC owners
  * - 4 cars in two-lane traffic with crosswalk yield behavior
  * - 3 roaming/resting cats
