@@ -16,7 +16,7 @@ export interface PostPipeline {
     sprintFactor: number,
     cinematicDof: boolean
   ) => void;
-  render: (activeCamera: THREE.Camera, indoorActive: boolean, elapsed: number) => void;
+  render: (activeCamera: THREE.Camera, indoorActive: boolean, elapsed: number, focusDistance?: number) => void;
   dispose: () => void;
 }
 
@@ -203,13 +203,26 @@ const COLOR_GRADE_SHADER = {
     uChromatic: { value: 0.0 },
     uMotionBlur: { value: 0.0 },
     uDofAmount: { value: 0.0 },
+    tDepth: { value: null },
+    uDepthNear: { value: 2.0 },
+    uDepthFar: { value: 96.0 },
+    uDepthIsOrtho: { value: 1.0 },
+    uFocusDistance: { value: 8.0 },
+    uInvResolution: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uShadowTint: { value: new THREE.Color(0x88acd8) },
     uHighlightTint: { value: new THREE.Color(0xffe1b4) },
   },
   vertexShader: FULLSCREEN_VERT,
   fragmentShader: /* glsl */ `
     precision highp float;
+    #include <packing>
     uniform sampler2D tDiffuse;
+    uniform sampler2D tDepth;
+    uniform float uDepthNear;
+    uniform float uDepthFar;
+    uniform float uDepthIsOrtho;
+    uniform float uFocusDistance;
+    uniform vec2 uInvResolution;
     uniform float uTime;
     uniform float uContrast;
     uniform float uSaturation;
@@ -253,22 +266,66 @@ const COLOR_GRADE_SHADER = {
         col = max(vec3(0.0), acc);
       }
 
-      // Soft cinematic depth-of-field tilt blur in dolly/orbit framing
+      // Depth-aware tilt-shift: a narrow horizontal focus plane with gradually
+      // increasing foreground/background blur, like a real miniature photography lens.
       if (uDofAmount > 0.01) {
-        float focusMask = smoothstep(0.28, 0.72, abs(vUv.y - 0.48) * 1.45);
-        float r = focusMask * uDofAmount * 0.0038;
-        if (r > 0.0002) {
-          vec3 bCol = col * 0.36;
-          bCol += texture2D(tDiffuse, clamp(vUv + vec2(r, 0.0), 0.001, 0.999)).rgb * 0.16;
-          bCol += texture2D(tDiffuse, clamp(vUv - vec2(r, 0.0), 0.001, 0.999)).rgb * 0.16;
-          bCol += texture2D(tDiffuse, clamp(vUv + vec2(0.0, r), 0.001, 0.999)).rgb * 0.16;
-          bCol += texture2D(tDiffuse, clamp(vUv - vec2(0.0, r), 0.001, 0.999)).rgb * 0.16;
-          col = max(vec3(0.0), bCol);
+        vec2 depthUv = clamp(vUv, 0.001, 0.999);
+        float packedDepth = unpackRGBAToDepth(texture2D(tDepth, depthUv));
+        float viewZ = uDepthIsOrtho > 0.5
+          ? orthographicDepthToViewZ(packedDepth, uDepthNear, uDepthFar)
+          : perspectiveDepthToViewZ(packedDepth, uDepthNear, uDepthFar);
+        float sceneDepth = packedDepth >= 0.9999 ? uDepthFar : -viewZ;
+
+        // The horizontal band is sharp; blur rolls off smoothly toward both frame edges.
+        float bandDistance = abs(vUv.y - 0.50);
+        float bandBlur = smoothstep(0.16, 0.47, bandDistance);
+        // Keep the focus plane near the subject distance, reducing foreground/background bleed.
+        float depthDelta = abs(sceneDepth - uFocusDistance);
+        float depthBlur = smoothstep(
+          max(0.18, uFocusDistance * 0.035),
+          max(0.75, uFocusDistance * 0.22),
+          depthDelta
+        );
+        float blurMask = clamp(max(bandBlur, depthBlur * 0.48), 0.0, 1.0);
+        float blurRadius = uDofAmount * (1.0 + blurMask * 7.0);
+
+        if (blurRadius > 0.15 && packedDepth < 0.9999) {
+          vec2 px = uInvResolution * blurRadius;
+          vec3 blurSum = col * 0.28;
+          float weightSum = 0.28;
+          const float TAU = 6.28318530718;
+
+          // Two compact hexagonal rings; bilateral depth weights protect silhouettes.
+          for (int i = 0; i < 6; i++) {
+            float angle = float(i) * (TAU / 6.0);
+            vec2 dir = vec2(cos(angle), sin(angle));
+            vec2 uv1 = clamp(vUv + dir * px, 0.001, 0.999);
+            vec2 uv2 = clamp(vUv + dir * px * 1.85, 0.001, 0.999);
+            float d1Packed = unpackRGBAToDepth(texture2D(tDepth, uv1));
+            float d2Packed = unpackRGBAToDepth(texture2D(tDepth, uv2));
+            float d1z = uDepthIsOrtho > 0.5
+              ? orthographicDepthToViewZ(d1Packed, uDepthNear, uDepthFar)
+              : perspectiveDepthToViewZ(d1Packed, uDepthNear, uDepthFar);
+            float d2z = uDepthIsOrtho > 0.5
+              ? orthographicDepthToViewZ(d2Packed, uDepthNear, uDepthFar)
+              : perspectiveDepthToViewZ(d2Packed, uDepthNear, uDepthFar);
+            float d1 = d1Packed >= 0.9999 ? uDepthFar : -d1z;
+            float d2 = d2Packed >= 0.9999 ? uDepthFar : -d2z;
+            float w1 = exp(-abs(d1 - sceneDepth) / max(0.22, sceneDepth * 0.025));
+            float w2 = exp(-abs(d2 - sceneDepth) / max(0.22, sceneDepth * 0.025));
+            blurSum += texture2D(tDiffuse, uv1).rgb * w1 * 0.085;
+            blurSum += texture2D(tDiffuse, uv2).rgb * w2 * 0.045;
+            weightSum += w1 * 0.085 + w2 * 0.045;
+          }
+
+          vec3 miniatureBlur = blurSum / max(weightSum, 0.001);
+          col = mix(col, miniatureBlur, clamp(blurMask * uDofAmount * 1.12, 0.0, 0.88));
         }
       }
 
-      // Gentle HDR shoulder-preserving contrast around middle grey (0.18 linear)
-      col = max(vec3(0.0), (col - 0.18) * uContrast + 0.18);
+      // Slightly stronger micro-contrast and saturation reinforce the miniature-photo read,
+      // without turning the scene into a toy/cartoon filter.
+      col = max(vec3(0.0), (col - 0.18) * (uContrast + uDofAmount * 0.055) + 0.18);
 
       // Split toning shadows -> highlights tuned per environment preset
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -279,7 +336,7 @@ const COLOR_GRADE_SHADER = {
 
       // Subtle cinematic vibrance
       float sat = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = max(vec3(0.0), mix(vec3(sat), col, uSaturation));
+      col = max(vec3(0.0), mix(vec3(sat), col, uSaturation * (1.0 + uDofAmount * 0.14)));
 
       // Subtle warm highlight halation kiss
       float halMask = smoothstep(0.75, 1.85, luma);
@@ -410,6 +467,8 @@ export function createPostPipeline(
 
   // Cohesive golden-hour cinematic color grading pass
   const colorGradePass = new ShaderPass(COLOR_GRADE_SHADER);
+  colorGradePass.uniforms.tDepth.value = depthRT.texture;
+  colorGradePass.uniforms.uInvResolution.value.set(1 / effW, 1 / effH);
   composer.addPass(colorGradePass);
 
   // Final ACES Filmic tone mapping + sRGB conversion
@@ -435,6 +494,7 @@ export function createPostPipeline(
       ssaoCompositePass.uniforms.uAoResolution.value.set(hw, hh);
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
+      colorGradePass.uniforms.uInvResolution.value.set(1 / ew, 1 / eh);
       bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     },
     applySettings(
@@ -451,13 +511,14 @@ export function createPostPipeline(
       colorGradePass.uniforms.uGrain.value = effects.grain ? preset.grain : 0.0;
       colorGradePass.uniforms.uChromatic.value = effects.chromaticAberration ? 0.0024 : 0.0;
       colorGradePass.uniforms.uMotionBlur.value = effects.motionBlur ? sprintFactor : 0.0;
-      colorGradePass.uniforms.uDofAmount.value = effects.dof && cinematicDof ? 0.85 : 0.0;
+      colorGradePass.uniforms.uDofAmount.value =
+        effects.dof && cinematicDof ? THREE.MathUtils.clamp(effects.dofStrength, 0.0, 1.0) : 0.0;
       colorGradePass.uniforms.uShadowTint.value.set(preset.shadowTint);
       colorGradePass.uniforms.uHighlightTint.value.set(preset.highlightTint);
       renderer.toneMapping =
         effects.tonemap === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     },
-    render(activeCamera: THREE.Camera, indoorActive: boolean, elapsed: number) {
+    render(activeCamera: THREE.Camera, indoorActive: boolean, elapsed: number, focusDistance = 8.0) {
       renderPass.camera = activeCamera;
 
       // Update camera projection uniforms for both Ortho (ISO) & Perspective (3RD/1ST)
@@ -485,6 +546,10 @@ export function createPostPipeline(
       }
       aoMat.uniforms.uNear.value = near;
       aoMat.uniforms.uFar.value = far;
+      colorGradePass.uniforms.uDepthNear.value = near;
+      colorGradePass.uniforms.uDepthFar.value = far;
+      colorGradePass.uniforms.uDepthIsOrtho.value = isOrtho ? 1.0 : 0.0;
+      colorGradePass.uniforms.uFocusDistance.value = THREE.MathUtils.clamp(focusDistance, near + 0.1, far * 0.9);
       ssaoCompositePass.uniforms.uNear.value = near;
       ssaoCompositePass.uniforms.uFar.value = far;
       ssaoCompositePass.uniforms.uStrength.value = ssaoEnabled ? (indoorActive ? 0.30 : 0.38) : 0.0;
