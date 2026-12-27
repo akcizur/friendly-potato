@@ -1268,10 +1268,11 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         bodyGroup.add(handle);
 
         const step = new THREE.Mesh(
-          tGeo(makeChamferBox(0.92, 0.10, 0.25, 0.012)),
+          tGeo(makeChamferBox(0.92, 0.10, 0.14, 0.012)),
           truckDarkMat
         );
-        step.position.set(2.30, 0.67, side * (hw * 0.76));
+        // Keep the running board below and outside the chassis side so it remains visible.
+        step.position.set(2.30, 0.37, side * (hw + 0.035));
         bodyGroup.add(step);
 
         for (let rib = 0; rib < 4; rib++) {
