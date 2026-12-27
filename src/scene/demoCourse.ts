@@ -886,7 +886,10 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     const plane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sx, sz)), aoMat);
     plane.rotation.x = -Math.PI / 2;
     plane.rotation.z = rotY;
-    plane.position.set(x, y, z);
+    // Lift transparent baked AO above the receiving plane by a small, consistent
+    // world-space bias. The old 5mm offsets were close enough to shimmer on distant
+    // orthographic views and low-precision mobile depth buffers.
+    plane.position.set(x, y + 0.012, z);
     plane.renderOrder = 1;
     group.add(plane);
   };
@@ -894,7 +897,10 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     const plane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(width, depth)), stripAoMat);
     plane.rotation.x = -Math.PI / 2;
     plane.rotation.z = rotY;
-    plane.position.set(x, y, z);
+    // Lift transparent baked AO above the receiving plane by a small, consistent
+    // world-space bias. The old 5mm offsets were close enough to shimmer on distant
+    // orthographic views and low-precision mobile depth buffers.
+    plane.position.set(x, y + 0.012, z);
     plane.renderOrder = 1;
     group.add(plane);
   };
