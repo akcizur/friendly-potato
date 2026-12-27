@@ -64,3 +64,18 @@ test('autonomous traffic uses period vehicle models and correct truck footprint'
   assert.equal(truck.mass, 10800);
   assert.ok(truck.cruiseSpeed < byStyle.skoda_105!.cruiseSpeed, 'heavy truck should cruise slower than the 105');
 });
+
+
+test('NPC daily routes expose distinct contextual animation states', () => {
+  const world = createInitialLivingWorld();
+  const student = world.npcs.find((npc) => npc.role === 'Student');
+  const postman = world.npcs.find((npc) => npc.role === 'Pošták');
+  const maintenance = world.npcs.find((npc) => npc.role === 'Údržbář');
+  const seller = world.npcs.find((npc) => npc.role === 'Prodejce novin');
+
+  assert.ok(student?.waypoints.some((waypoint) => waypoint.activity === 'phone'));
+  assert.ok(postman?.waypoints.some((waypoint) => waypoint.activity === 'read'));
+  assert.ok(maintenance?.waypoints.some((waypoint) => waypoint.activity === 'inspect'));
+  assert.ok(postman?.waypoints.some((waypoint) => waypoint.activity === 'wait'));
+  assert.equal(seller?.activity, 'sell_newspapers');
+});
