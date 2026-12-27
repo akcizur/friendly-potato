@@ -41,6 +41,8 @@ test('realistic driving accelerates, shifts gears, steers, and triggers handbrak
   v.x = -36;
   v.z = -6;
   v.yaw = -Math.PI / 2;
+  v.driftAssist = true;
+  v.tcEnabled = false;
 
   for (let i = 0; i < 120; i++) {
     stepVehicleSystem(sys, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: true }, 1 / 60);
