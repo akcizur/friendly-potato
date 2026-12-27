@@ -830,7 +830,7 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     pile.rotation.y = (stack - 1) * 0.08;
     newsKiosk.add(pile);
   }
-  newsKiosk.position.set(-21.0, 0.08, -0.25);
+  newsKiosk.position.set(-20.8, 0.08, -1.5);
   root.add(newsKiosk);
 
   // --- 3. Build 2 faceted low-poly dogs + curved sagging leashes ---
