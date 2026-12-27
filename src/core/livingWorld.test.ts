@@ -46,3 +46,21 @@ test('cars yield when player stands in crosswalk ahead of them', () => {
   assert.equal(car.braking, true, 'expected car to brake for pedestrian in crosswalk');
   assert.ok(car.speed < car.cruiseSpeed * 0.5, 'expected car to slow down');
 });
+
+
+test('autonomous traffic uses period vehicle models and correct truck footprint', () => {
+  const world = createInitialLivingWorld();
+  const byStyle = Object.fromEntries(world.cars.map((car) => [car.bodyStyle, car]));
+
+  assert.equal(world.cars.length, 4);
+  assert.equal(byStyle.skoda_105?.label, 'Škoda 105 L (slonová kost)');
+  assert.equal(byStyle.favorit?.label, 'Škoda Favorit 136 L (modrý)');
+  assert.equal(byStyle.vb_120?.label, 'Škoda 120 L · VB');
+  assert.equal(byStyle.tatra_815?.label, 'Tatra 815 S1 (oranžová)');
+
+  const truck = byStyle.tatra_815!;
+  assert.equal(truck.length, 8.1);
+  assert.equal(truck.width, 2.5);
+  assert.equal(truck.mass, 10800);
+  assert.ok(truck.cruiseSpeed < byStyle.skoda_105!.cruiseSpeed, 'heavy truck should cruise slower than the 105');
+});
