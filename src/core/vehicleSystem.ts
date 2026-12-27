@@ -6,7 +6,7 @@
 
 import { COURSE, WORLD_PROP_BOXES } from './locomotion';
 import type { LivingWorldState } from './livingWorld';
-import { resolveOrientedBoxVsAabb } from './physics';
+import { resolveOrientedBoxVsAabb, resolveOrientedBoxImpulse } from './physics';
 
 export type VehicleId = 'skoda_rs' | 'favorit_gt' | 'lada_drift' | 'tatra_815';
 export type VehicleBodyStyle = 'skoda_105' | 'favorit' | 'vb_120' | 'tatra_815';
@@ -1008,33 +1008,51 @@ export function stepVehicleSystem(
       if (!collided) break;
     }
 
-    // Living traffic car collisions (solid mass bounce!)
+    // Vehicle-to-vehicle contact uses both rotated footprints and their real masses.
     if (livingWorld) {
       for (const tc of livingWorld.cars) {
         const dx = v.x - tc.x;
         const dz = v.z - tc.z;
-        const minX = (spec.length + tc.length) * 0.34;
-        const minZ = 1.65;
-        if (Math.abs(dx) < minX && Math.abs(dz) < minZ) {
-          const pushX = (minX - Math.abs(dx)) * Math.sign(dx || 1);
-          const pushZ = (minZ - Math.abs(dz)) * Math.sign(dz || 1);
-          if (Math.abs(pushZ) < Math.abs(pushX)) {
-            v.z += pushZ;
-            const imp = Math.abs(v.vz);
-            v.vz = Math.sign(dz || 1) * Math.max(0.8, imp * 0.25);
-            maxImpact = Math.max(maxImpact, imp);
-          } else {
-            v.x += pushX;
-            const imp = Math.abs(v.vx - tc.dir * tc.speed);
-            v.vx = Math.sign(dx || 1) * Math.max(1.0, imp * 0.22);
-            maxImpact = Math.max(maxImpact, imp);
-          }
+        const trafficSpec = {
+          x: tc.x,
+          z: tc.z,
+          vx: tc.dir * tc.speed,
+          vz: 0,
+          mass: tc.mass ?? 1000,
+          halfLen: tc.length * 0.5,
+          halfWidth: (tc.width ?? 1.62) * 0.5,
+          yaw: tc.dir === 1 ? 0 : Math.PI,
+        };
+        const playerCar = {
+          x: v.x,
+          z: v.z,
+          vx: v.vx,
+          vz: v.vz,
+          mass: spec.mass,
+          halfLen: carHalfLength,
+          halfWidth: carHalfWidth,
+          yaw: v.yaw,
+        };
+        const hit = resolveOrientedBoxImpulse(playerCar, trafficSpec, 0.1);
+        if (hit) {
+          v.x = playerCar.x;
+          v.z = playerCar.z;
+          v.vx = playerCar.vx;
+          v.vz = playerCar.vz;
+          tc.x = trafficSpec.x;
+          tc.z = trafficSpec.z;
+          tc.speed = Math.max(0, trafficSpec.vx * tc.dir);
           tc.honkFlash = 0.7;
-          tc.speed = Math.max(0, tc.speed * 0.45);
+          maxImpact = Math.max(maxImpact, hit.impactSpeed);
+
+          const forward = getVehicleForward(v.yaw);
+          v.speedMs = v.vx * forward.fx + v.vz * forward.fz;
+          v.lateralSpeedMs = v.vx * forward.rx + v.vz * forward.rz;
+          v.speedKmh = Math.abs(v.speedMs) * 3.6;
         } else if (isControlled && sys.skills.nearMissCooldown <= 0 && v.speedKmh > 38) {
-          // Near-miss bonus!
+          // Near-miss bonus considers distance between vehicle centres.
           const dist = Math.hypot(dx, dz);
-          if (dist < 4.2 && dist > 1.8) {
+          if (dist < (spec.length + tc.length) * 0.5 + 2.8 && dist > (spec.length + tc.length) * 0.5 + 1.0) {
             sys.skills.nearMissCount += 1;
             sys.skills.nearMissCooldown = 1.6;
             events.push(awardSkill(sys, 'Těsné míjení', 120));
