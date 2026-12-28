@@ -284,26 +284,19 @@ export default function App() {
   const [blurTier, setBlurTier] = useState<MotionBlurQuality>('Full');
   const [checklist, setChecklist] = useState<Record<string, boolean>>(loadChecklist);
   const [downloading, setDownloading] = useState(false);
-  const [sceneReady, setSceneReady] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('autostart') === '1';
-    }
-    return false;
-  });
-  const [showLoading, setShowLoading] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('autostart') !== '1';
-    }
-    return true;
-  });
+  const [sceneReady, setSceneReady] = useState(false);
+  const [showLoading, setShowLoading] = useState(true);
   const lastPauseEdgeAtRef = useRef(0);
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
   }, []);
+  const finishLoading = useCallback(() => {
+    setShowLoading(false);
+  }, []);
   useEffect(() => {
     if (sceneReady) return;
     // Safety fallback so loading screen can never hang even under constrained WebGL environments
-    const fallback = window.setTimeout(() => setSceneReady(true), 3200);
+    const fallback = window.setTimeout(() => setSceneReady(true), 1800);
     return () => window.clearTimeout(fallback);
   }, [sceneReady]);
   const [muted, setMuted] = useState(false);
@@ -476,6 +469,27 @@ export default function App() {
     inventoryRef.current = inventory;
     saveInventoryState(inventory);
   }, [inventory]);
+
+  useEffect(() => {
+    if (gameMode !== 'playing' || playMode !== 'game') return;
+    const id = window.setInterval(() => {
+      const moving = Math.hypot(simRef.current.vx, simRef.current.vz) > 0.6;
+      setInventory((prev) => {
+        const vitals = prev.vitals;
+        const nextVitals = {
+          ...vitals,
+          hunger: Math.min(100, vitals.hunger + 0.35),
+          thirst: Math.min(100, vitals.thirst + 0.5),
+          energy: Math.max(0, Math.min(100, vitals.energy + (moving ? -0.5 : 0.25))),
+          boredom: Math.max(0, Math.min(100, vitals.boredom + (moving ? -0.7 : 0.4))),
+        };
+        const next = { ...prev, vitals: nextVitals };
+        inventoryRef.current = next;
+        return next;
+      });
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, [gameMode, playMode]);
 
   const equipStats = useMemo(() => computeEquipmentStats(inventory), [inventory]);
 
@@ -1512,6 +1526,7 @@ export default function App() {
         inventoryState={inventory}
         equipStats={equipStats}
         gameplayOverlayOpen={gameplayPanel !== 'none'}
+        dialogueActive={subtitleCue !== null}
         onInteractWorldObject={handleInteractWorldObject}
         onVehicleActiveChange={setVehicleActive}
         onCombatDamage={(dmg) => {
@@ -1601,10 +1616,10 @@ export default function App() {
                       onFocus={() => setMenuIndex(item.idx)}
                       onClick={item.onClick}
                       {...(item.dataAttr ?? {})}
-                      className={'crt-menu-option flex min-h-[42px] w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(11px,1.35vw,15px)] tracking-[0.08em] transition-colors duration-100 sm:min-h-[46px] sm:px-5 ' + (active ? 'nc-selected' : '')}
+                      className={'crt-menu-option flex w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(17px,2.8vw,28px)] tracking-[0.045em] transition-colors duration-100 sm:px-5 ' + (item.idx === 0 ? 'min-h-[64px] sm:min-h-[76px]' : 'min-h-[50px] sm:min-h-[56px]') + ' ' + (active ? 'nc-selected' : '')}
                     >
                       <span className="w-4 shrink-0 text-center">{active ? '›' : ''}</span>
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className={'min-w-0 flex-1 truncate ' + (item.idx === 0 ? 'text-[clamp(34px,5.6vw,56px)] leading-none' : '')}>{item.label}</span>
                       <span className="shrink-0 text-[9px] tracking-wider opacity-65">
                         {item.disabled ? 'WAIT' : item.tag.replace(/[<>]/g, '')}
                       </span>
@@ -2074,7 +2089,7 @@ export default function App() {
       {showLoading && (
         <LoadingScreen
           ready={sceneReady}
-          onFinished={() => setShowLoading(false)}
+          onFinished={finishLoading}
         />
       )}
     </div>

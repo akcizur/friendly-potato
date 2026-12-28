@@ -20,6 +20,7 @@ Tato dokumentace popisuje stav implementace ve výchozí větvi **main**. Rozli�
 ## Dokumentace podle tématu
 
 - [Ovládání a používání aplikace](./OVLADANI.md) – výchozí klávesy, gamepad, dotykové ovládání, kamery, herní a stavební režim.
+- [Mapa sídliště a herní GPS](./MAPA-A-GPS.md) – měřítko herní mapy, parametry ulic a kruhová GPS.
 - [Unity export a integrace](./UNITY-EXPORT.md) – obsah ZIP, instalace, potřebné ruční kroky a známá omezení.
 - [Architektura projektu a vývoj](./ARCHITEKTURA.md) – moduly, datové toky, vývojové příkazy a automatické kontroly.
 

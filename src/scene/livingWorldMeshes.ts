@@ -22,6 +22,7 @@ interface NpcVisual {
   handAnchor: THREE.Object3D;
   coatMat: THREE.MeshStandardMaterial;
   blinkMeshes: THREE.Object3D[];
+  strollerWheels?: THREE.Object3D[];
   baseBodyY: number;
   heightScale: number;
 }
@@ -846,6 +847,53 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     const legL = makeLeg(-1);
     const legR = makeLeg(1);
 
+    const strollerWheels: THREE.Object3D[] = [];
+    if (npc.hasStroller) {
+      const stroller = new THREE.Group();
+      stroller.position.set(0, 0, 0.72);
+      const strollerFrameMat = lpMat({ color: 0x445149, roughness: 0.72, metalness: 0.2 });
+      const strollerFabricMat = lpMat({ color: 0x4f7980, roughness: 0.9 });
+      const strollerTrimMat = lpMat({ color: 0xe7d8b8, roughness: 0.86 });
+      const strollerTireMat = lpMat({ color: 0x24282a, roughness: 0.91 });
+      const strollerHubMat = lpMat({ color: 0xb9b8aa, roughness: 0.62, metalness: 0.24 });
+      const strollerSeat = new THREE.Mesh(tGeo(makeChamferBox(0.46, 0.3, 0.4, 0.035)), strollerFabricMat);
+      strollerSeat.position.set(0, 0.52, 0.18);
+      strollerSeat.castShadow = true;
+      stroller.add(strollerSeat);
+      const strollerCanopy = new THREE.Mesh(tGeo(makeChamferBox(0.55, 0.15, 0.38, 0.025)), strollerTrimMat);
+      strollerCanopy.position.set(0, 0.76, 0.27);
+      strollerCanopy.rotation.x = -0.14;
+      strollerCanopy.castShadow = true;
+      stroller.add(strollerCanopy);
+      const babyHead = new THREE.Mesh(tGeo(new THREE.DodecahedronGeometry(0.082, 0)), skinMat);
+      babyHead.position.set(0, 0.58, 0.38);
+      stroller.add(babyHead);
+      const strollerHandle = new THREE.Mesh(tGeo(makeChamferBox(0.58, 0.055, 0.055, 0.012)), strollerFrameMat);
+      strollerHandle.position.set(0, 0.92, -0.32);
+      stroller.add(strollerHandle);
+      for (const side of [-1, 1] as const) {
+        const frameRail = new THREE.Mesh(tGeo(makeChamferBox(0.045, 0.48, 0.045, 0.008)), strollerFrameMat);
+        frameRail.position.set(side * 0.22, 0.36, 0.02);
+        frameRail.rotation.x = side * 0.12;
+        stroller.add(frameRail);
+        const wheel = new THREE.Group();
+        wheel.position.set(side * 0.31, 0.15, 0.03);
+        const tire = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.125, 0.125, 0.055, 8)), strollerTireMat);
+        tire.rotation.z = Math.PI * 0.5;
+        tire.castShadow = true;
+        wheel.add(tire);
+        const hub = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.065, 6)), strollerHubMat);
+        hub.rotation.z = Math.PI * 0.5;
+        wheel.add(hub);
+        strollerWheels.push(wheel);
+        stroller.add(wheel);
+      }
+      const strollerBasket = new THREE.Mesh(tGeo(makeChamferBox(0.38, 0.13, 0.3, 0.018)), strollerFabricMat);
+      strollerBasket.position.set(0, 0.27, 0.15);
+      stroller.add(strollerBasket);
+      g.add(stroller);
+    }
+
     root.add(g);
     npcVisuals.push({
       root: g,
@@ -865,6 +913,7 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
       handAnchor: armR.handAnchor,
       coatMat,
       blinkMeshes,
+      strollerWheels: strollerWheels.length > 0 ? strollerWheels : undefined,
       baseBodyY,
       heightScale,
     });
@@ -1854,6 +1903,10 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         v.root.position.set(npc.x, (npc.y ?? 0) + Math.max(0, bumpBob), npc.z);
         v.root.rotation.y = npc.yaw;
         v.root.rotation.z = bumpTimer > 0 ? Math.sin(bumpTimer * 26) * 0.12 : 0;
+        if (v.strollerWheels) {
+          const roll = moving ? -npc.walkPhase * 0.24 : 0;
+          for (const wheel of v.strollerWheels) wheel.rotation.x = roll;
+        }
 
         if (moving) {
           v.body.position.y = v.baseBodyY * v.heightScale + (-0.015 + Math.abs(cosL) * 0.032) * speedNorm;
@@ -1877,17 +1930,19 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
           v.rightKnee.rotation.x = rKnee;
           v.rightFoot.rotation.x = -(rHip + rKnee) * 0.72 - sinR * 0.14 * speedNorm;
 
-          v.leftShoulder.rotation.x = waving ? -2.35 + Math.sin((npc.waveTimer ?? 0) * 14) * 0.25 : sinL * 0.36 * speedNorm;
+          v.leftShoulder.rotation.x = npc.hasStroller ? -0.48 + sinL * 0.04 : waving ? -2.35 + Math.sin((npc.waveTimer ?? 0) * 14) * 0.25 : sinL * 0.36 * speedNorm;
           v.leftShoulder.rotation.z = waving ? -0.35 : -0.08;
-          v.leftElbow.rotation.x = waving ? -0.45 : -(0.24 + Math.max(0, sinL) * 0.28 * speedNorm);
+          v.leftElbow.rotation.x = npc.hasStroller ? -0.56 : waving ? -0.45 : -(0.24 + Math.max(0, sinL) * 0.28 * speedNorm);
 
-          v.rightShoulder.rotation.x = npc.hasDog
+          v.rightShoulder.rotation.x = npc.hasStroller
+            ? -0.48 + sinR * 0.04
+            : npc.hasDog
             ? -0.48 + sinR * 0.12 * speedNorm
             : waving
               ? -0.2
               : sinR * 0.36 * speedNorm;
           v.rightShoulder.rotation.z = 0.08;
-          v.rightElbow.rotation.x = npc.hasDog ? -0.58 : -(0.24 + Math.max(0, sinR) * 0.28 * speedNorm);
+          v.rightElbow.rotation.x = npc.hasStroller ? -0.56 : npc.hasDog ? -0.58 : -(0.24 + Math.max(0, sinR) * 0.28 * speedNorm);
         } else {
           v.body.position.y = v.baseBodyY * v.heightScale + breath * 0.006;
           v.body.rotation.y = 0;
@@ -1904,13 +1959,13 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
           v.rightKnee.rotation.x = 0.02;
           v.rightFoot.rotation.x = -0.04;
 
-          v.leftShoulder.rotation.x = waving ? -2.35 + Math.sin((npc.waveTimer ?? 0) * 14) * 0.28 : 0.02;
+          v.leftShoulder.rotation.x = npc.hasStroller ? -0.45 : waving ? -2.35 + Math.sin((npc.waveTimer ?? 0) * 14) * 0.28 : 0.02;
           v.leftShoulder.rotation.z = waving ? -0.35 : -0.08;
-          v.leftElbow.rotation.x = waving ? -0.4 : -0.22;
+          v.leftElbow.rotation.x = npc.hasStroller ? -0.56 : waving ? -0.4 : -0.22;
 
-          v.rightShoulder.rotation.x = npc.hasDog ? -0.48 : -0.02;
+          v.rightShoulder.rotation.x = npc.hasStroller ? -0.45 : npc.hasDog ? -0.48 : -0.02;
           v.rightShoulder.rotation.z = 0.08;
-          v.rightElbow.rotation.x = npc.hasDog ? -0.55 : -0.22;
+          v.rightElbow.rotation.x = npc.hasStroller ? -0.56 : npc.hasDog ? -0.55 : -0.22;
 
           // Situation-specific micro-actions layered over the shared breathing idle.
           // Each activity has its own rhythm so parked NPCs do not look duplicated.

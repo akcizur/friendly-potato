@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSE, STREET_LAMP_PLACEMENTS, type BuildingDef } from '../core/locomotion';
+import { COURSE, DISTRICT_BUILDING_DEFS, DISTRICT_GARAGES, DISTRICT_PANELAKS, DISTRICT_RECYCLING_STATIONS, DISTRICT_STREETS, DISTRICT_TREES, STREET_LAMP_PLACEMENTS, type BuildingDef } from '../core/locomotion';
 import { createPropPalette, createStreetLamp, type PropResources } from './proceduralProps';
 import { patchPbrMaterial } from './shaderEnhancements';
 import {
@@ -255,6 +255,36 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   addBox(roadLen, 0.14, 0.22, 0, 0.07, road.zMax + 0.11, curbMat, true, true);
   addBox(roadLen, 0.08, swN.zMax - swN.zMin - 0.22, 0, 0.04, (swN.zMin + swN.zMax - 0.22) * 0.5, sidewalkMat, false, true);
   addBox(roadLen, 0.08, swS.zMax - swS.zMin - 0.22, 0, 0.04, (swS.zMin + swS.zMax + 0.22) * 0.5, sidewalkMat, false, true);
+
+  // Neighborhood grid: narrow residential streets with curbs, sidewalks and dashed center lines.
+  // These dimensions are also consumed by locomotion and traffic surface sampling.
+  const districtSpan = 104;
+  const localRoadWidth = DISTRICT_STREETS.width;
+  for (const z of DISTRICT_STREETS.horizontal) {
+    addBox(districtSpan, 0.05, localRoadWidth, 0, 0.0, z, asphaltMat, false, true);
+    addBox(districtSpan, 0.08, 0.16, 0, 0.04, z - localRoadWidth * 0.5, curbMat, true, true);
+    addBox(districtSpan, 0.08, 0.16, 0, 0.04, z + localRoadWidth * 0.5, curbMat, true, true);
+    for (let x = -50; x <= 50; x += 8) addBox(3.2, 0.008, 0.08, x, 0.041, z, lanePaintMat, false, true);
+    addBox(districtSpan, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
+    addBox(districtSpan, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
+  }
+  for (const x of DISTRICT_STREETS.vertical) {
+    addBox(localRoadWidth, 0.05, districtSpan, x, 0.0, 0, asphaltMat, false, true);
+    addBox(0.16, 0.08, districtSpan, x - localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
+    addBox(0.16, 0.08, districtSpan, x + localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
+    for (let z = -50; z <= 50; z += 8) addBox(0.08, 0.008, 3.2, x, 0.041, z, lanePaintMat, false, true);
+    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpan, x - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
+    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpan, x + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
+  }
+  for (const z of DISTRICT_STREETS.horizontal) {
+    for (const x of DISTRICT_STREETS.vertical) {
+      for (let stripe = -2; stripe <= 2; stripe++) {
+        addBox(0.28, 0.012, localRoadWidth - 0.55, x + stripe * 0.42, 0.042, z, lanePaintMat, false, true);
+      }
+      addBox(0.12, 0.012, localRoadWidth + 0.3, x - 1.65, 0.043, z, tactileMat, false, true);
+      addBox(0.12, 0.012, localRoadWidth + 0.3, x + 1.65, 0.043, z, tactileMat, false, true);
+    }
+  }
 
   // Granite cobblestone parking aprons at west & east edges (outside active traffic lanes)
   addBox(8.2, 0.05, 8.8, -20.2, 0.025, -5.8, cobbleMat, false, true);
@@ -520,9 +550,35 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     addBox(0.114, jambH, bT + 0.13, doorMaxX + 0.045, jambY, frontZ, frameDarkMat);
     addBox(dh * 2 + 0.28, 0.15, bT + 0.18, b.doorXCenter, b.doorHeight + 0.055, frontZ, frameDarkMat);
     if (!isShop) {
-      addBox(dh * 2 + 1.25, 0.15, 1.2, b.doorXCenter, b.doorHeight + 0.28, frontZ + frontSign * 0.6, curbMat, true, true);
-      addBox(dh * 2 + 0.15, 0.055, 0.16, b.doorXCenter, b.doorHeight + 0.19, frontZ + frontSign * 0.5, amberGlowMat, false, false);
-      addBox(0.2, 0.36, 0.06, b.doorXCenter + dh + 0.3, 1.32, frontZ + frontSign * (bT * 0.5 + 0.05), metalZincMat, false, false);
+      // Legible residential entry: covered stoop, labelled portal, warm soffit light & intercom.
+      const portalZ = frontZ + frontSign * 0.68;
+      const portalWidth = 3.35;
+      addBox(portalWidth, 0.18, 1.72, b.doorXCenter, b.doorHeight + 0.57, portalZ, curbMat, true, true);
+      addBox(portalWidth, 0.26, 0.16, b.doorXCenter, b.doorHeight + 0.35, frontZ + frontSign * 1.48, bPlinthMat, true, true);
+      addBox(0.15, 2.58, 0.15, b.doorXCenter - 1.48, 1.29, frontZ + frontSign * 1.38, curbMat, true, true);
+      addBox(0.15, 2.58, 0.15, b.doorXCenter + 1.48, 1.29, frontZ + frontSign * 1.38, curbMat, true, true);
+      // Flush exterior landing with two low, broad steps down toward the public sidewalk.
+      addBox(3.55, 0.13, 1.12, b.doorXCenter, 0.105, frontZ + frontSign * 0.68, bPlinthMat, false, true);
+      addBox(3.25, 0.10, 0.62, b.doorXCenter, 0.055, frontZ + frontSign * 1.38, curbMat, false, true);
+      addBox(1.05, 0.055, 0.32, b.doorXCenter, b.doorHeight + 0.16, frontZ + frontSign * 1.44, amberGlowMat, false, false);
+
+      const houseNumber = houseNumberById[b.id] ?? '101';
+      const entrySignTex = trackAniso(
+        createShopSignTexture(`VCHOD ${houseNumber}`, 'BYTY  •  SÍDLIŠTĚ', '#35434a', '#f5eee0', '#f2b84b')
+      );
+      const entrySignMat = trackMat(
+        new THREE.MeshStandardMaterial({ map: entrySignTex, roughness: 0.62, metalness: 0.04, flatShading: true })
+      );
+      const entrySign = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.65, 0.58, 0.055)), entrySignMat);
+      entrySign.position.set(b.doorXCenter, b.doorHeight + 0.69, frontZ + frontSign * 1.51);
+      group.add(entrySign);
+
+      // Czech intercom with a lit call button, fixed beside the door at reachable height.
+      const intercomX = b.doorXCenter + frontSign * 0.36;
+      const intercomZ = frontZ + frontSign * (bT * 0.5 + 0.095);
+      addBox(0.24, 0.5, 0.09, intercomX, 1.48, intercomZ, frameDarkMat, false, false);
+      addBox(0.13, 0.12, 0.045, intercomX, 1.59, intercomZ + frontSign * 0.055, metalZincMat, false, false);
+      addBox(0.065, 0.065, 0.05, intercomX, 1.34, intercomZ + frontSign * 0.06, amberGlowMat, false, false);
     }
 
     // Status LED bar above doorway (amber closed, emerald open)
@@ -766,6 +822,31 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     }
   }
 
+  // Four detached brick garages use the exact same footprints as the gameplay collision map.
+  const garageWallMat = lp({ color: 0xb5a58e, roughness: 0.9, metalness: 0.0 }, 0.06);
+  const garageDoorMat = lp({ color: 0x56616a, roughness: 0.64, metalness: 0.2 }, 0.12);
+  const garageRoofMat = lp({ color: 0x6e7478, roughness: 0.87, metalness: 0.04 }, 0.06);
+  for (const garage of DISTRICT_GARAGES) {
+    const side = 0.16;
+    const frontZ = garage.z - garage.depth * 0.5;
+    const backZ = garage.z + garage.depth * 0.5;
+    const shutterH = garage.height - 0.52;
+    addBox(garage.width, 0.12, garage.depth, garage.x, 0.06, garage.z, plinthMat, true, true);
+    addBox(side, garage.height, garage.depth, garage.x - garage.width * 0.5 + side * 0.5, garage.height * 0.5, garage.z, garageWallMat, true, true);
+    addBox(side, garage.height, garage.depth, garage.x + garage.width * 0.5 - side * 0.5, garage.height * 0.5, garage.z, garageWallMat, true, true);
+    addBox(garage.width - side * 2, garage.height, side, garage.x, garage.height * 0.5, backZ - side * 0.5, garageWallMat, true, true);
+    addBox(garage.width, 0.52, side, garage.x, garage.height - 0.26, frontZ + side * 0.5, garageWallMat, true, true);
+    addBox(garage.width + 0.24, 0.18, garage.depth + 0.24, garage.x, garage.height + 0.09, garage.z, garageRoofMat, true, true);
+    addBox(garage.width - 0.38, shutterH, 0.055, garage.x, shutterH * 0.5 + 0.08, frontZ - 0.03, garageDoorMat, true, true);
+    for (let rib = 1; rib <= 5; rib++) {
+      addBox(garage.width - 0.42, 0.035, 0.065, garage.x, 0.08 + rib * (shutterH / 6), frontZ - 0.065, metalZincMat, false, false);
+    }
+    addBox(1.42, 0.34, 0.06, garage.x, garage.height - 0.28, frontZ - 0.11, frameDarkMat, false, false);
+    const garageSign = trackAniso(createShopSignTexture(`GARÁŽ ${garage.id.slice(-1).padStart(2, '0')}`, 'SERVISNÍ DVŮR', '#35434a', '#f5eee0', '#f2b84b'));
+    const garageSignMat = trackMat(new THREE.MeshStandardMaterial({ map: garageSign, roughness: 0.64, flatShading: true }));
+    addBox(1.42, 0.34, 0.06, garage.x, garage.height - 0.28, frontZ - 0.12, garageSignMat, false, false);
+  }
+
   // --- 5. Realistic Street Furniture, MHD Bus Shelter, Recycling Station & Signage ---
   // Slatted hardwood benches with scrolled cast-iron legs
   const addBench = (x: number, z: number, rotY = 0) => {
@@ -798,6 +879,11 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   const recycling = buildRecyclingBins(townRes, tPal);
   recycling.position.set(-20.4, 0.0, -10.95);
   group.add(recycling);
+  for (const station of DISTRICT_RECYCLING_STATIONS) {
+    const bins = buildRecyclingBins(townRes, tPal);
+    bins.position.set(station.x, 0.0, station.z);
+    group.add(bins);
+  }
 
   // Orange Czech street postbox (Česká pošta) near Panelák A entrance & utility cabinet near Pekárna
   const postBox = buildPostBox(townRes, tPal);
@@ -913,6 +999,9 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     const frontZ = frontIsSouth ? b.zMax : b.zMin;
     const frontSign = frontIsSouth ? 1 : -1;
     addStripAo(bCX, 0.089, frontZ + frontSign * 0.55, bW + 0.6, 1.1, frontIsSouth ? 0 : Math.PI);
+  }
+  for (const b of DISTRICT_PANELAKS) {
+    addGroundAo(b.x, 0.006, b.z, b.width + 2.4, b.depth + 2.1);
   }
   addStripAo(0, 0.029, road.zMin + 0.45, roadLen, 0.9, 0);
   addStripAo(0, 0.029, road.zMax - 0.45, roadLen, 0.9, Math.PI);
@@ -1058,6 +1147,9 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     [-6.0, 15.2, 0.95, 'autumn', false],
     [3.5, 14.8, 1.15, 'green', false],
     [17.6, 11.8, 1.02, 'conifer', false],
+    ...DISTRICT_TREES.map((tree, i): [number, number, number, 'green' | 'autumn' | 'conifer', boolean] => [
+      tree.x, tree.z, tree.scale, i % 2 === 0 ? 'green' : 'autumn', true,
+    ]),
   ];
   for (let i = 0; i < treeSpots.length; i++) {
     const [tx, tz, sc, kind, grate] = treeSpots[i];
@@ -1066,6 +1158,91 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     tree.rotation.y = i * 1.1;
     tree.scale.setScalar(sc);
     group.add(tree);
+  }
+
+  // Repeatable paneláky on residential parcels: base, readable storeys, balconies,
+  // lit windows, roof plant and a sheltered street-facing entrance on every block.
+  const districtWindows = [0x29323a, 0x38434a, 0xffdf9a, 0xe7c985].map((color, i) =>
+    lp({ color, emissive: i > 1 ? color : 0x000000, emissiveIntensity: i > 1 ? 0.58 : 0, roughness: 0.5, metalness: 0.08 }, 0.04)
+  );
+  const balconyMat = lp({ color: 0x858d8b, roughness: 0.74, metalness: 0.16 }, 0.08);
+  const districtAccent = lp({ color: 0xc87345, roughness: 0.76 }, 0.12);
+  for (const b of DISTRICT_PANELAKS) {
+    const def = DISTRICT_BUILDING_DEFS.find((candidate) => candidate.id === b.id)!;
+    const floorH = 2.45;
+    const buildingH = b.floors * floorH + 0.25;
+    const frontIsSouth = def.doorSide === 'south';
+    const faceZ = frontIsSouth ? def.zMax : def.zMin;
+    const faceSign = frontIsSouth ? 1 : -1;
+    const wallT = def.wallThickness;
+    const doorHalf = def.doorOpeningHalfWidth;
+    const wall = lp({ color: b.color, roughness: 0.92, metalness: 0.0 }, 0.11);
+    const backZ = frontIsSouth ? def.zMin : def.zMax;
+    // Four wall runs leave the entrance physically open for the animated sliding doors.
+    addBox(wallT, buildingH, b.depth, def.xMin + wallT * 0.5, buildingH * 0.5, b.z, wall, true, true);
+    addBox(wallT, buildingH, b.depth, def.xMax - wallT * 0.5, buildingH * 0.5, b.z, wall, true, true);
+    addBox(b.width, buildingH, wallT, b.x, buildingH * 0.5, backZ, wall, true, true);
+    const sideWallW = b.width * 0.5 - doorHalf;
+    addBox(sideWallW, buildingH, wallT, b.x - b.width * 0.25 - doorHalf * 0.5, buildingH * 0.5, faceZ, wall, true, true);
+    addBox(sideWallW, buildingH, wallT, b.x + b.width * 0.25 + doorHalf * 0.5, buildingH * 0.5, faceZ, wall, true, true);
+    addBox(doorHalf * 2, buildingH - def.doorHeight, wallT, b.x, (buildingH + def.doorHeight) * 0.5, faceZ, wall, true, true);
+    addBox(b.width - wallT * 2, 0.12, b.depth - wallT * 2, b.x, 0.0, b.z, tPal.concrete, false, true);
+    addBox(b.width + 0.45, 0.28, b.depth + 0.42, b.x, buildingH + 0.14, b.z, tPal.concreteDark, true, true);
+    addBox(b.width + 0.25, 0.17, b.depth + 0.22, b.x, 0.12, b.z, tPal.castIron, true, true);
+    // Broad pastel stairwell bay on the entrance façade.
+    addBox(1.25, buildingH - 0.55, 0.11, b.x, (buildingH - 0.55) * 0.5 + 0.27, faceZ + faceSign * 0.06, districtAccent, false, true);
+    for (let floor = 0; floor < b.floors; floor++) {
+      const y = 0.78 + floor * floorH;
+      addBox(b.width + 0.16, 0.1, b.depth + 0.14, b.x, y + 0.48, b.z, tPal.concreteDark, false, true);
+      for (let col = 0; col < 4; col++) {
+        const wx = b.x - b.width * 0.37 + col * b.width * 0.247;
+        const lit = ((floor * 13 + col * 7 + b.seed) % 6) < 2;
+        const winMat = districtWindows[lit ? 2 + ((floor + col) % 2) : (floor + col) % 2];
+        addBox(1.05, 1.1, 0.075, wx, y, faceZ + faceSign * 0.09, winMat, false, true);
+        if (floor > 0 && col % 2 === 0) {
+          addBox(1.32, 0.12, 0.76, wx, y - 0.63, faceZ + faceSign * 0.39, tPal.concreteDark, true, true);
+          addBox(1.3, 0.62, 0.075, wx, y - 0.31, faceZ + faceSign * 0.75, balconyMat, true, true);
+        }
+      }
+      // Narrow side windows keep the return façades from reading as blank slabs.
+      for (let col = 0; col < 2; col++) {
+        const wz = b.z - b.depth * 0.26 + col * b.depth * 0.52;
+        const mat = districtWindows[((floor + col + b.seed) % 5) === 0 ? 2 : 1];
+        addBox(0.075, 0.95, 1.0, b.x + b.width * 0.5 + 0.06, y, wz, mat, false, true);
+        addBox(0.075, 0.95, 1.0, b.x - b.width * 0.5 - 0.06, y, wz, mat, false, true);
+      }
+    }
+    addBox(2.12, 0.12, 0.12, b.x, def.doorHeight + 0.11, faceZ + faceSign * 0.09, frameDarkMat, false, false);
+    addBox(0.1, def.doorHeight, 0.12, b.x - 1.02, def.doorHeight * 0.5, faceZ + faceSign * 0.09, frameDarkMat, false, false);
+    addBox(0.1, def.doorHeight, 0.12, b.x + 1.02, def.doorHeight * 0.5, faceZ + faceSign * 0.09, frameDarkMat, false, false);
+    addBox(2.6, 0.18, 1.5, b.x, 2.3, faceZ + faceSign * 0.74, tPal.concreteDark, true, true);
+    addBox(0.12, 1.48, 0.12, b.x - 1.14, 0.74, faceZ + faceSign * 0.75, frameDarkMat, true, true);
+    addBox(0.12, 1.48, 0.12, b.x + 1.14, 0.74, faceZ + faceSign * 0.75, frameDarkMat, true, true);
+    const lobbyBackZ = backZ + faceSign * 0.72;
+    addBox(1.65, 2.02, 0.09, b.x, 1.12, lobbyBackZ, frameDarkMat, false, false);
+    addBox(0.72, 1.76, 0.045, b.x - 0.43, 1.12, lobbyBackZ + faceSign * 0.06, districtWindows[1], false, false);
+    addBox(0.72, 1.76, 0.045, b.x + 0.43, 1.12, lobbyBackZ + faceSign * 0.06, districtWindows[1], false, false);
+    addBox(0.32, 0.46, 0.08, b.x + 1.55, 1.35, lobbyBackZ, tPal.steelDark, false, false);
+    addBox(0.08, 0.1, 0.045, b.x + 1.55, 1.43, lobbyBackZ + faceSign * 0.05, tPal.amberGlow, false, false);
+    const districtStatusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 1.0, flatShading: true }));
+    addBox(0.82, 0.07, 0.08, b.x, def.doorHeight + 0.32, faceZ + faceSign * 0.16, districtStatusMat, false, false);
+    const leafW = doorHalf;
+    const leafH = def.doorHeight - 0.08;
+    const leafZ = faceZ - faceSign * (wallT * 0.5 + 0.05);
+    const makeLeaf = (side: -1 | 1) => {
+      const leaf = new THREE.Group();
+      leaf.position.set(b.x + side * leafW * 0.5, leafH * 0.5, leafZ);
+      addBox(leafW - 0.08, leafH - 0.08, 0.045, 0, 0, 0, districtWindows[0], false, false, leaf);
+      addBox(0.055, leafH - 0.08, 0.055, side * (leafW * 0.5 - 0.055), 0, 0, frameDarkMat, false, false, leaf);
+      group.add(leaf);
+      return leaf;
+    };
+    const leafL = makeLeaf(-1);
+    const leafR = makeLeaf(1);
+    buildingDoors.push({ def, leafL, leafR, leafW, statusMat: districtStatusMat, openAmount: 0 });
+    // Stairwell roof access and compact ventilation plant.
+    addBox(2.2, 1.05, 2.0, b.x + b.width * 0.22, buildingH + 0.76, b.z, wall, true, true);
+    addBox(0.65, 0.42, 0.65, b.x - b.width * 0.25, buildingH + 0.48, b.z - b.depth * 0.2, tPal.steelDark, false, true);
   }
 
   // --- 6. Full 360° Realistic Surrounding Czech Town Horizon Skyline ---

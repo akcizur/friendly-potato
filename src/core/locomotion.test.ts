@@ -2,16 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeBlendWeights,
+  ALL_BUILDING_DEFS,
   COURSE,
+  DISTRICT_PANELAKS,
+  DISTRICT_BUILDING_DEFS,
+  DISTRICT_GARAGES,
+  DISTRICT_TRAFFIC_ROUTES,
+  DISTRICT_RECYCLING_STATIONS,
+  DISTRICT_STREET_LAMPS,
+  DISTRICT_STREETS,
+  DISTRICT_TREES,
+  STREET_LAMP_PLACEMENTS,
   createInitialState,
   getIsometricYawRadians,
   isInsideBuilding,
   sampleGround,
+  resolveWorldObstacles,
   screenInputToWorld,
   stepLocomotion,
   triggerClipPreview,
   triggerInteractable,
   wrapIsoAngleIndex,
+  WORLD_BOUND_X,
+  WORLD_BOUND_Z,
 } from './locomotion';
 import { DEFAULT_CONFIG, type InputSnapshot } from './types';
 
@@ -62,12 +75,87 @@ test('sampleGround detects road, crosswalks, sidewalks, shops, panel house, and 
   assert.equal(sampleGround(-6.0, 4.4).surface, 'Přechod');
   assert.equal(sampleGround(6.0, 4.4).surface, 'Přechod');
   assert.equal(sampleGround(0.0, 4.4).surface, 'Silnice');
-  assert.equal(sampleGround(-19.0, -4.0).surface, 'Sídliště · zeleň');
+  assert.equal(sampleGround(-26.0, -4.0).surface, 'Obytná ulice');
 
   assert.equal(sampleGround(-9.5, -6.0).surface, 'Panelák A');
   assert.equal(sampleGround(0.5, -5.5).surface, 'Potraviny');
   assert.equal(sampleGround(8.5, -5.5).surface, 'Pekárna');
   assert.equal(sampleGround(-1.5, 12.5).surface, 'Lékárna');
+});
+
+test('expanded residential blocks have ten collidable paneláky and shared street surfaces', () => {
+  assert.equal(DISTRICT_PANELAKS.length, 10);
+  assert.ok(DISTRICT_PANELAKS.every((building) => building.floors >= 4));
+  assert.equal(DISTRICT_RECYCLING_STATIONS.length, 6);
+  assert.ok(STREET_LAMP_PLACEMENTS.length >= 50, 'lamps cover the original avenue and residential streets');
+  const building = DISTRICT_PANELAKS[0];
+  const buildingDef = DISTRICT_BUILDING_DEFS[0];
+  const sideWallX = building.x - building.width * 0.5 + 0.2;
+  assert.equal(resolveWorldObstacles(sideWallX, building.z, sideWallX, building.z, 0.3).hit, true);
+  assert.ok(buildingDef.enterable, 'panelak doors use the shared enterable building model');
+  const doorZ = buildingDef.doorSide === 'south' ? buildingDef.zMax : buildingDef.zMin;
+  const outsideZ = doorZ + (buildingDef.doorSide === 'south' ? 1.2 : -1.2);
+  const insideZ = doorZ - (buildingDef.doorSide === 'south' ? 0.02 : -0.02);
+  assert.equal(resolveWorldObstacles(building.x, insideZ, building.x, outsideZ, 0.3).hit, true, 'closed door blocks entry');
+  assert.equal(resolveWorldObstacles(building.x, insideZ, building.x, outsideZ, 0.3, { allowOpenDoorFor: () => true }).hit, false, 'proximity-open door allows entry');
+  assert.ok(isInsideBuilding(building.x, insideZ), 'entered district lobby is detected as indoors');
+  for (const def of DISTRICT_BUILDING_DEFS) {
+    const doorZ = def.doorSide === 'south' ? def.zMax : def.zMin;
+    const outsideZ = doorZ + (def.doorSide === 'south' ? 1.2 : -1.2);
+    const insideZ = doorZ - (def.doorSide === 'south' ? 0.02 : -0.02);
+    assert.equal(
+      resolveWorldObstacles(def.doorXCenter, insideZ, def.doorXCenter, outsideZ, 0.3, {
+        allowOpenDoorFor: (candidate) => candidate.id === def.id,
+      }).hit,
+      false,
+      `${def.name} has a usable shared entrance opening`
+    );
+    assert.equal(isInsideBuilding(def.doorXCenter, insideZ), true, `${def.name} lobby is recognized as indoors`);
+  }
+  assert.equal(sampleGround(0, DISTRICT_STREETS.horizontal[0]).surface, 'Obytná ulice');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.every((route) => route.minX <= -50 && route.maxX >= 50), 'residential traffic should reach both map edges');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.every((route) => route.crossingXs.length === DISTRICT_STREETS.vertical.length), 'traffic routes should yield at every neighborhood junction');
+});
+
+test('street grid, sidewalks, trees and recycling points keep clear of every building and traffic lane', () => {
+  const streetHalfExtent = DISTRICT_STREETS.width * 0.5 + DISTRICT_STREETS.sidewalkWidth;
+  for (const building of ALL_BUILDING_DEFS) {
+    const cx = (building.xMin + building.xMax) * 0.5;
+    const cz = (building.zMin + building.zMax) * 0.5;
+    const halfW = (building.xMax - building.xMin) * 0.5;
+    const halfD = (building.zMax - building.zMin) * 0.5;
+    assert.ok(Math.abs(cx) + halfW < WORLD_BOUND_X, `${building.name} remains inside east/west map bounds`);
+    assert.ok(Math.abs(cz) + halfD < WORLD_BOUND_Z, `${building.name} remains inside north/south map bounds`);
+    for (const streetZ of DISTRICT_STREETS.horizontal) {
+      assert.ok(Math.abs(cz - streetZ) >= halfD + streetHalfExtent, `${building.name} clears horizontal street ${streetZ}`);
+    }
+    for (const streetX of DISTRICT_STREETS.vertical) {
+      assert.ok(Math.abs(cx - streetX) >= halfW + streetHalfExtent, `${building.name} clears vertical street ${streetX}`);
+    }
+  }
+
+  for (const tree of DISTRICT_TREES) {
+    assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(tree.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
+    assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(tree.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
+  }
+  for (const lamp of DISTRICT_STREET_LAMPS) {
+    assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(lamp.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.18), `lamp at ${lamp.x},${lamp.z} clears horizontal traffic`);
+    assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(lamp.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.18), `lamp at ${lamp.x},${lamp.z} clears vertical traffic`);
+  }
+  for (const station of DISTRICT_RECYCLING_STATIONS) {
+    assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(station.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.56), `recycling station at ${station.x},${station.z} clears horizontal traffic`);
+    assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(station.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.98), `recycling station at ${station.x},${station.z} clears vertical traffic`);
+  }
+  for (const garage of DISTRICT_GARAGES) {
+    const garageHalfW = garage.width * 0.5;
+    const garageHalfD = garage.depth * 0.5;
+    assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(garage.z - streetZ) >= garageHalfD + streetHalfExtent), `${garage.id} clears street and sidewalk`);
+    assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(garage.x - streetX) >= garageHalfW + streetHalfExtent), `${garage.id} clears cross street`);
+    assert.ok(ALL_BUILDING_DEFS.every((building) =>
+      garage.x + garageHalfW <= building.xMin || garage.x - garageHalfW >= building.xMax ||
+      garage.z + garageHalfD <= building.zMin || garage.z - garageHalfD >= building.zMax
+    ), `${garage.id} does not overlap a building`);
+  }
 });
 
 test('stepLocomotion handles jump -> fall -> land -> locomotion cycle across frame rates', () => {

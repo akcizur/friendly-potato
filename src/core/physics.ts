@@ -62,6 +62,7 @@ export const NPC_SPECS_BY_ID: Record<number, EntityPhysicalSpec> = {
   8: { mass: 61, radius: 0.27, height: 1.67 }, // Lucie (Lékárnice)
   9: { mass: 88, radius: 0.31, height: 1.76 }, // Josef (Údržbář)
   10: { mass: 74, radius: 0.29, height: 1.73 }, // Pan Dvořák (Prodejce novin)
+  14: { mass: 69, radius: 0.39, height: 1.70 }, // Klára, širší obálka pohybu s kočárkem
 };
 
 export const DOG_SPECS_BY_ID: Record<number, EntityPhysicalSpec> = {

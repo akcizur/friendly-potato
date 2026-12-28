@@ -376,15 +376,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span>Motion Blur</span>
                 </label>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 text-[#eee8dc]">
-                  <input
-                    type="checkbox"
-                    checked={cameraSettings.showGizmos}
-                    onChange={(e) => onUpdateCameraSettings({ showGizmos: e.target.checked })}
-                    className="crt-check h-4 w-4"
-                  />
-                  <span>Zobrazit gizmo</span>
-                </label>
               </div>
 
               <div className="flex items-center gap-2 text-[11px] tabular-nums">

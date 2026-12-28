@@ -562,14 +562,14 @@ export function buildHorizonTown(res: TownResources, pal: TownPalette): THREE.Gr
 
   // 1. Tall distant plain-color low-poly Czech panelák blocks framing north & south skyline
   const towers: Array<{ x: number; z: number; w: number; h: number; d: number; wall: number; floors: number; cols: number; seed: number }> = [
-    { x: -24, z: -26, w: 14, h: 12.5, d: 8, wall: 0xaab2b8, floors: 5, cols: 6, seed: 11 },
-    { x: -4, z: -28, w: 18, h: 15.0, d: 9, wall: 0xc2b8a8, floors: 6, cols: 8, seed: 22 },
-    { x: 18, z: -27, w: 15, h: 11.5, d: 8, wall: 0x9fb2b4, floors: 4, cols: 6, seed: 33 },
-    { x: -28, z: 27, w: 13, h: 10.5, d: 8, wall: 0xb8ada0, floors: 4, cols: 5, seed: 44 },
-    { x: -4, z: 31, w: 16, h: 13.5, d: 8, wall: 0xa8b4be, floors: 5, cols: 7, seed: 55 },
-    { x: 20, z: 28, w: 14, h: 12.0, d: 8, wall: 0xc2b5a2, floors: 5, cols: 6, seed: 66 },
-    { x: -40, z: -12, w: 10, h: 10.5, d: 13, wall: 0xaab2b8, floors: 4, cols: 5, seed: 77 },
-    { x: 40, z: -13, w: 10, h: 11.5, d: 14, wall: 0xbab2a6, floors: 5, cols: 5, seed: 88 },
+    { x: -28, z: -48, w: 14, h: 12.5, d: 8, wall: 0xaab2b8, floors: 5, cols: 6, seed: 11 },
+    { x: -4, z: -51, w: 18, h: 15.0, d: 9, wall: 0xc2b8a8, floors: 6, cols: 8, seed: 22 },
+    { x: 20, z: -48, w: 15, h: 11.5, d: 8, wall: 0x9fb2b4, floors: 4, cols: 6, seed: 33 },
+    { x: -28, z: 48, w: 13, h: 10.5, d: 8, wall: 0xb8ada0, floors: 4, cols: 5, seed: 44 },
+    { x: -4, z: 51, w: 16, h: 13.5, d: 8, wall: 0xa8b4be, floors: 5, cols: 7, seed: 55 },
+    { x: 20, z: 48, w: 14, h: 12.0, d: 8, wall: 0xc2b5a2, floors: 5, cols: 6, seed: 66 },
+    { x: -55, z: -12, w: 10, h: 10.5, d: 13, wall: 0xaab2b8, floors: 4, cols: 5, seed: 77 },
+    { x: 55, z: -13, w: 10, h: 11.5, d: 14, wall: 0xbab2a6, floors: 5, cols: 5, seed: 88 },
   ];
   for (const t of towers) {
     const mat = patchPbrMaterial(

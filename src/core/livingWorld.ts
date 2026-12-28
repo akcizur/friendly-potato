@@ -1,4 +1,4 @@
-import { COURSE, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
+import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_TRAFFIC_ROUTES, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
 import {
   CAR_SPECS_BY_ID,
   CAT_SPEC,
@@ -15,7 +15,7 @@ import {
 
 /**
  * Pure TypeScript simulation for the living Czech sídliště:
- * - 11 NPCs with real-life daily routines (walking, shopping at 3 shops, resting, chatting, dog walking)
+ * - 15 NPCs with daily routines (shopping, dog walking, post, maintenance, recycling, cleaning, stroller access)
  * - 2 leashed dogs attached to 2 NPC owners
  * - 4 period vehicles in two-lane traffic with crosswalk yield behavior
  * - 3 roaming/resting cats
@@ -98,6 +98,8 @@ export interface NpcEntity {
   floor?: 0 | 1 | 2;
   /** Building ID if currently indoors */
   insideBuildingId?: string | null;
+  /** Wider collision envelope and attached pushchair for accessible pedestrian routes. */
+  hasStroller?: boolean;
 }
 
 export interface DogEntity {
@@ -132,6 +134,9 @@ export interface CarEntity {
   y?: number;
   z: number;
   dir: 1 | -1; // +1 eastbound, -1 westbound
+  routeId?: string;
+  routeMinX?: number;
+  routeMaxX?: number;
   speed: number;
   prevSpeed?: number;
   cruiseSpeed: number;
@@ -626,6 +631,112 @@ export function createInitialLivingWorld(): LivingWorldState {
         { x: -20.8, z: -0.4, waitSec: 4.0, activity: 'sell_newspapers', label: 'Prodává noviny u stánku' },
       ],
     },
+    // 12. Resident — Bohumila walks between a panelák entrance and the separated recycling station.
+    {
+      id: 11,
+      name: 'Bohumila',
+      role: 'Obyvatelka',
+      hasDog: false,
+      coatColor: 0x7d596f,
+      pantsColor: 0x39404a,
+      hairColor: 0x92745d,
+      hatColor: 0x6a5565,
+      x: -9,
+      z: -37.5,
+      yaw: -Math.PI / 2,
+      speed: 0,
+      walkSpeed: 1.08,
+      walkPhase: 1.8,
+      waypointIdx: 1,
+      waitTimer: 0,
+      activity: 'walk',
+      activityLabel: 'Vychází z paneláku',
+      waypoints: [
+        { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
+        { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vychází z paneláku' },
+        { x: 0, z: -32.4, waitSec: 0.3, activity: 'walk', label: 'Jde po chodníku ke kontejnerům' },
+        { x: 0, z: -32.4, waitSec: 4.0, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
+        { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vrací se domů po chodníku' },
+        { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
+      ],
+    },
+    {
+      id: 12,
+      name: 'Růžena',
+      role: 'Obyvatelka',
+      hasDog: false,
+      coatColor: 0x6a718b,
+      pantsColor: 0x393e47,
+      hairColor: 0x725440,
+      hatColor: null,
+      x: -44,
+      z: 32.35,
+      yaw: Math.PI / 2,
+      speed: 0,
+      walkSpeed: 1.12,
+      walkPhase: 2.4,
+      waypointIdx: 1,
+      waitTimer: 0,
+      activity: 'walk',
+      activityLabel: 'Jde k recyklačním kontejnerům',
+      waypoints: [
+        { x: -39, z: 32.35, waitSec: 1.2, activity: 'inspect', label: 'Kontroluje recyklační stanoviště' },
+        { x: -44, z: 32.35, waitSec: 2.6, activity: 'rest', label: 'Odpočívá před panelákem' },
+      ],
+    },
+    {
+      id: 13,
+      name: 'Marek',
+      role: 'Pracovník úklidu',
+      hasDog: false,
+      coatColor: 0x536e54,
+      pantsColor: 0x343b3c,
+      hairColor: 0x4c3b30,
+      hatColor: 0x374c3d,
+      x: 44,
+      z: 32.35,
+      yaw: Math.PI / 2,
+      speed: 0,
+      walkSpeed: 1.18,
+      walkPhase: 0.7,
+      waypointIdx: 1,
+      waitTimer: 0,
+      activity: 'walk',
+      activityLabel: 'Uklízí chodník u paneláků',
+      waypoints: [
+        { x: 39, z: 32.35, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník u kontejnerů' },
+        { x: 44, z: 32.35, waitSec: 1.0, activity: 'inspect', label: 'Kontroluje chodník u domu' },
+      ],
+    },
+    {
+      id: 14,
+      name: 'Klára',
+      role: 'Maminka s kočárkem',
+      hasDog: false,
+      hasStroller: true,
+      coatColor: 0x9b5b67,
+      pantsColor: 0x38414b,
+      hairColor: 0x5a3729,
+      hatColor: null,
+      x: -9,
+      z: 37,
+      yaw: Math.PI,
+      speed: 0,
+      walkSpeed: 1.05,
+      walkPhase: 1.1,
+      waypointIdx: 1,
+      waitTimer: 0,
+      activity: 'rest',
+      activityLabel: 'Doma v Paneláku 9',
+      waypoints: [
+        { x: -9, z: 37, waitSec: 2.2, activity: 'rest', label: 'Doma v Paneláku 9' },
+        { x: -9, z: 31.8, waitSec: 0.5, activity: 'walk', label: 'Vychází na bezbariérový chodník' },
+        { x: -2.4, z: 32.0, waitSec: 0.5, activity: 'walk', label: 'Jde s kočárkem k recyklaci' },
+        { x: -2.4, z: 32.0, waitSec: 3.2, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
+        { x: -9, z: 31.8, waitSec: 0.4, activity: 'walk', label: 'Vrací se s kočárkem domů' },
+        { x: -9, z: 37, waitSec: 2.0, activity: 'rest', label: 'Doma v Paneláku 9' },
+      ],
+    },
   ];
 
   // 2 dogs paired with NPC #0 (Petr) and NPC #1 (Alena)
@@ -659,6 +770,10 @@ export function createInitialLivingWorld(): LivingWorldState {
   ];
 
   // Period two-lane traffic: Škoda 105, Favorit, VB service 120 and a slower Tatra 815.
+  const northResidentialRoute = DISTRICT_TRAFFIC_ROUTES[0];
+  const innerNorthResidentialRoute = DISTRICT_TRAFFIC_ROUTES[1];
+  const southResidentialRoute = DISTRICT_TRAFFIC_ROUTES[2];
+  const innerSouthResidentialRoute = DISTRICT_TRAFFIC_ROUTES[3];
   const cars: CarEntity[] = [
     {
       id: 0,
@@ -731,6 +846,34 @@ export function createInitialLivingWorld(): LivingWorldState {
       height: 3.25,
       mass: 10800,
       wheelRadius: 0.46,
+    },
+    {
+      id: 4, bodyStyle: 'skoda_105', label: 'Škoda 105 L · severní ulice', bodyColor: 0x9e5746,
+      x: -18, z: northResidentialRoute.centerZ + northResidentialRoute.eastLaneOffset, dir: 1,
+      routeId: northResidentialRoute.id, routeMinX: northResidentialRoute.minX, routeMaxX: northResidentialRoute.maxX,
+      speed: 3.2, cruiseSpeed: 3.6, wheelRot: 0, braking: false,
+      length: 4.2, width: 1.61, height: 1.4, mass: 885, wheelRadius: 0.29,
+    },
+    {
+      id: 5, bodyStyle: 'favorit', label: 'Škoda Favorit · jižní ulice', bodyColor: 0x54775a,
+      x: 8, z: southResidentialRoute.centerZ + southResidentialRoute.westLaneOffset, dir: -1,
+      routeId: southResidentialRoute.id, routeMinX: southResidentialRoute.minX, routeMaxX: southResidentialRoute.maxX,
+      speed: 3.4, cruiseSpeed: 3.8, wheelRot: 0, braking: false,
+      length: 3.815, width: 1.62, height: 1.43, mass: 900, wheelRadius: 0.29,
+    },
+    {
+      id: 6, bodyStyle: 'vb_120', label: 'Škoda 120 L · vnitřní severní ulice', bodyColor: 0x9b9d98,
+      x: -40, z: innerNorthResidentialRoute.centerZ + innerNorthResidentialRoute.eastLaneOffset, dir: 1,
+      routeId: innerNorthResidentialRoute.id, routeMinX: innerNorthResidentialRoute.minX, routeMaxX: innerNorthResidentialRoute.maxX,
+      speed: 3.1, cruiseSpeed: 3.5, wheelRot: 0, braking: false,
+      length: 4.2, width: 1.61, height: 1.4, mass: 930, wheelRadius: 0.29,
+    },
+    {
+      id: 7, bodyStyle: 'skoda_105', label: 'Škoda 105 L · vnitřní jižní ulice', bodyColor: 0xa9774e,
+      x: 40, z: innerSouthResidentialRoute.centerZ + innerSouthResidentialRoute.westLaneOffset, dir: -1,
+      routeId: innerSouthResidentialRoute.id, routeMinX: innerSouthResidentialRoute.minX, routeMaxX: innerSouthResidentialRoute.maxX,
+      speed: 3.0, cruiseSpeed: 3.4, wheelRot: 0, braking: false,
+      length: 4.2, width: 1.61, height: 1.4, mass: 885, wheelRadius: 0.29,
     },
   ];
 
@@ -963,6 +1106,7 @@ export function stepLivingWorld(
     }
 
     const wp = npc.waypoints[npc.waypointIdx];
+    const targetBuilding = findBuildingAt(wp.x, wp.z);
     const rDir = npc.routeDir ?? 1;
     const nextWp = npc.waypoints[(npc.waypointIdx + rDir + npc.waypoints.length) % npc.waypoints.length];
     const dx = wp.x - npc.x;
@@ -1141,6 +1285,25 @@ export function stepLivingWorld(
         steerZ = dirZ;
       }
 
+      // When the active waypoint is indoors, crowd avoidance must not slide the NPC
+      // sideways along the facade. Inside the doorway approach zone, steer directly
+      // through the opening; the shared collision solver still enforces the walls.
+      if (targetBuilding && findBuildingAt(npc.x, npc.z)?.id !== targetBuilding.id) {
+        const doorZ = targetBuilding.doorSide === 'south' ? targetBuilding.zMax : targetBuilding.zMin;
+        const doorDistance = Math.hypot(npc.x - targetBuilding.doorXCenter, npc.z - doorZ);
+        if (doorDistance < 2.4) {
+          const approachX = targetBuilding.doorXCenter - npc.x;
+          const approachZ = wp.z - npc.z;
+          const approachLen = Math.hypot(approachX, approachZ) || 1;
+          steerX = approachX / approachLen;
+          steerZ = approachZ / approachLen;
+          pushX = 0;
+          pushZ = 0;
+          speedScale = 1;
+          npc.detourTimer = 0;
+        }
+      }
+
       const desiredYaw = Math.atan2(steerX, steerZ);
       const yawDiff = Math.abs(wrapAngle(desiredYaw - npc.yaw));
       // Natural slow-down when making sharp turns instead of sliding sideways
@@ -1158,7 +1321,7 @@ export function stepLivingWorld(
       const npcDoorOpts = {
         includeCrate: true,
         allowOpenDoorFor: (b: (typeof COURSE.buildings)[number]) =>
-          isBuildingDoorAutoOpen(b, npc.x, npc.z, 3.6),
+          b.id === targetBuilding?.id || isBuildingDoorAutoOpen(b, npc.x, npc.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
       };
       // Predictive look-ahead probe so NPCs smoothly steer AROUND benches, planters, poles & corners before colliding
       const probe = resolveWorldObstacles(
@@ -1185,12 +1348,27 @@ export function stepLivingWorld(
         npcRadius,
         npcDoorOpts
       );
-      npc.x = solved.x;
-      npc.z = solved.z;
+      let nextX = solved.x;
+      let nextZ = solved.z;
+      let doorwayAssist = false;
+      if (targetBuilding) {
+        const doorZ = targetBuilding.doorSide === 'south' ? targetBuilding.zMax : targetBuilding.zMin;
+        const inwardSign = targetBuilding.doorSide === 'south' ? -1 : 1;
+        const atDoor = Math.abs(npc.z - doorZ) < 0.9 && Math.abs(npc.x - targetBuilding.doorXCenter) < targetBuilding.doorOpeningHalfWidth - npcRadius * 0.35;
+        if (atDoor) {
+          // Keep the crossing inside the clear doorway aperture if a local crowd
+          // detour or the wall solver jitters on the threshold.
+          nextX = npc.x + Math.max(-step, Math.min(step, targetBuilding.doorXCenter - npc.x));
+          nextZ = npc.z + inwardSign * step;
+          doorwayAssist = true;
+        }
+      }
+      npc.x = nextX;
+      npc.z = nextZ;
       const movedDist = Math.hypot(npc.x - prevX, npc.z - prevZ);
 
       // Anti-stuck guarantee: if blocked or barely progressing, slide laterally and reroute if still stuck
-      if (solved.hit || (step > 0.01 && movedDist < step * 0.28)) {
+      if (!doorwayAssist && (solved.hit || (step > 0.01 && movedDist < step * 0.28))) {
         npc.stuckTimer = (npc.stuckTimer ?? 0) + dt;
         const sideSign = npc.detourSign ?? 1;
         const slideStep = Math.max(0.01, step * 0.92);
@@ -1241,10 +1419,19 @@ export function stepLivingWorld(
   // in another NPC or pushed through a bench/wall while the group settles.
   const crowdIterations = 4;
   for (let pass = 0; pass < crowdIterations; pass++) {
+    const doorwayUsers = new Set<number>();
+    for (const npc of world.npcs) {
+      const activeWaypoint = npc.waypoints[npc.waypointIdx];
+      const targetBuilding = activeWaypoint ? findBuildingAt(activeWaypoint.x, activeWaypoint.z) : null;
+      if (!targetBuilding || findBuildingAt(npc.x, npc.z)?.id === targetBuilding.id) continue;
+      const doorZ = targetBuilding.doorSide === 'south' ? targetBuilding.zMax : targetBuilding.zMin;
+      if (Math.hypot(npc.x - targetBuilding.doorXCenter, npc.z - doorZ) < 1.5) doorwayUsers.add(npc.id);
+    }
     for (let i = 0; i < world.npcs.length; i++) {
       for (let j = i + 1; j < world.npcs.length; j++) {
         const a = world.npcs[i];
         const b = world.npcs[j];
+        if (doorwayUsers.has(a.id) || doorwayUsers.has(b.id)) continue;
         const bA = {
           x: a.x,
           z: a.z,
@@ -1280,7 +1467,14 @@ export function stepLivingWorld(
     for (let i = 0; i < world.npcs.length; i++) {
       const npc = world.npcs[i];
       const r = npc.radius ?? 0.29;
-      const solved = resolveWorldObstacles(npc.x, npc.z, npc.x, npc.z, r, { includeCrate: true });
+      const activeWaypoint = npc.waypoints[npc.waypointIdx];
+      const targetBuilding = activeWaypoint ? findBuildingAt(activeWaypoint.x, activeWaypoint.z) : null;
+      const solved = resolveWorldObstacles(npc.x, npc.z, npc.x, npc.z, r, {
+        includeCrate: true,
+        allowOpenDoorFor: (building) =>
+          building.id === targetBuilding?.id ||
+          isBuildingDoorAutoOpen(building, npc.x, npc.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
+      });
       npc.x = solved.x;
       npc.z = solved.z;
       npc.y = getBaseGroundHeight(npc.x, npc.z).height;
@@ -1317,7 +1511,7 @@ export function stepLivingWorld(
         dog.radius ?? 0.22,
         {
           includeCrate: true,
-          allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner.x, owner.z, 3.8),
+          allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner.x, owner.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
         }
       );
       dog.x = solved.x;
@@ -1359,7 +1553,7 @@ export function stepLivingWorld(
     }
     const dogSolved = resolveWorldObstacles(dog.x, dog.z, dog.x, dog.z, dog.radius ?? 0.22, {
       includeCrate: true,
-      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner.x, owner.z, 3.8),
+      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner.x, owner.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
     });
     dog.x = dogSolved.x;
     dog.z = dogSolved.z;
@@ -1394,10 +1588,10 @@ export function stepLivingWorld(
 
   // --- 3. Step all 4 grounded cars with crosswalk yield, player/dog braking, bumper-to-bumper spacing & safe wrap ---
   const roadSpan = ROAD_WRAP_X * 2;
-  const wrappedForwardDist = (fromX: number, toX: number, dir: 1 | -1): number => {
+  const wrappedForwardDist = (fromX: number, toX: number, dir: 1 | -1, span = roadSpan): number => {
     let diff = (toX - fromX) * dir;
-    if (diff < -roadSpan * 0.5) diff += roadSpan;
-    if (diff > roadSpan * 0.5) diff -= roadSpan;
+    if (diff < -span * 0.5) diff += span;
+    if (diff > span * 0.5) diff -= span;
     return diff;
   };
 
@@ -1452,7 +1646,7 @@ export function stepLivingWorld(
 
     // Check if player, NPC, or dog is crossing near a crosswalk ahead
     if (!shouldBrake) {
-      for (let c = 0; c < CROSSWALK_XS.length; c++) {
+      for (let c = 0; c < (car.routeMinX === undefined ? CROSSWALK_XS.length : 0); c++) {
         const cwX = CROSSWALK_XS[c];
         const ahead = (cwX - car.x) * car.dir;
         if (ahead > 0.8 && ahead < 7.0) {
@@ -1480,14 +1674,30 @@ export function stepLivingWorld(
       }
     }
 
+    // Secondary-street zebra crossings: yield at each residential junction.
+    if (!shouldBrake && car.routeMinX !== undefined) {
+      const route = DISTRICT_TRAFFIC_ROUTES.find((candidate) => candidate.id === car.routeId);
+      for (const crossingX of route?.crossingXs ?? []) {
+        const ahead = (crossingX - car.x) * car.dir;
+        if (ahead <= 0.8 || ahead >= 6.8) continue;
+        const inCrossing = (x: number, z: number) => Math.abs(x - crossingX) < 2 && Math.abs(z - car.z) < 3.25;
+        if (inCrossing(playerX, playerZ) || world.npcs.some((npc) => inCrossing(npc.x, npc.z)) || world.dogs.some((dog) => inCrossing(dog.x, dog.z))) {
+          shouldBrake = true;
+          if (ahead < 2.3) emergencyStop = true;
+          break;
+        }
+      }
+    }
+
     // Keep safe bumper-to-bumper following distance (including wrap-around seam!)
     let minGapAllowed: number | null = null;
     for (let j = 0; j < world.cars.length; j++) {
       if (i === j) continue;
       const other = world.cars[j];
-      if (other.dir !== car.dir) continue;
+      if (other.dir !== car.dir || Math.abs(other.z - car.z) > 1.45 || other.routeMinX !== car.routeMinX) continue;
       const minBumperDist = (car.length + other.length) * 0.5 + 2.2;
-      const centerDist = wrappedForwardDist(car.x, other.x, car.dir);
+      const span = (car.routeMaxX ?? ROAD_WRAP_X) - (car.routeMinX ?? -ROAD_WRAP_X);
+      const centerDist = wrappedForwardDist(car.x, other.x, car.dir, span);
       if (centerDist > 0 && centerDist < minBumperDist + 6.0) {
         shouldBrake = true;
         if (centerDist <= minBumperDist) {
@@ -1564,18 +1774,20 @@ export function stepLivingWorld(
     }
 
     // Wrap cleanly ONLY if the lane spawn end is free of same-lane cars
-    if (car.dir === 1 && car.x > ROAD_WRAP_X) {
-      const targetWrap = -ROAD_WRAP_X;
+    const routeMin = car.routeMinX ?? -ROAD_WRAP_X;
+    const routeMax = car.routeMaxX ?? ROAD_WRAP_X;
+    if (car.dir === 1 && car.x > routeMax) {
+      const targetWrap = routeMin;
       const blocked = world.cars.some(
-        (o) => o.id !== car.id && o.dir === 1 && Math.abs(o.x - targetWrap) < 8.5
+        (o) => o.id !== car.id && o.dir === 1 && Math.abs(o.z - car.z) < 1.45 && o.routeMinX === car.routeMinX && Math.abs(o.x - targetWrap) < 8.5
       );
       if (!blocked) car.x = targetWrap;
       else car.speed = 0;
     }
-    if (car.dir === -1 && car.x < -ROAD_WRAP_X) {
-      const targetWrap = ROAD_WRAP_X;
+    if (car.dir === -1 && car.x < routeMin) {
+      const targetWrap = routeMax;
       const blocked = world.cars.some(
-        (o) => o.id !== car.id && o.dir === -1 && Math.abs(o.x - targetWrap) < 8.5
+        (o) => o.id !== car.id && o.dir === -1 && Math.abs(o.z - car.z) < 1.45 && o.routeMinX === car.routeMinX && Math.abs(o.x - targetWrap) < 8.5
       );
       if (!blocked) car.x = targetWrap;
       else car.speed = 0;
@@ -1695,8 +1907,20 @@ export function stepLivingWorld(
       }
     }
     for (const npc of world.npcs) {
+      const activeWaypoint = npc.waypoints[npc.waypointIdx];
+      const targetBuilding = activeWaypoint ? findBuildingAt(activeWaypoint.x, activeWaypoint.z) : null;
       const solved = resolveWorldObstacles(
-        npc.x, npc.z, npc.x, npc.z, npc.radius ?? 0.29, { includeCrate: true }
+        npc.x,
+        npc.z,
+        npc.x,
+        npc.z,
+        npc.radius ?? 0.29,
+        {
+          includeCrate: true,
+          allowOpenDoorFor: (building) =>
+            building.id === targetBuilding?.id ||
+            isBuildingDoorAutoOpen(building, npc.x, npc.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
+        }
       );
       npc.x = solved.x;
       npc.z = solved.z;
@@ -2182,7 +2406,7 @@ export function resolveLivingWorldCollisions(
     currentY: player.y,
     allowOpenDoorFor: (b) => {
       const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
-      return Math.hypot(player.x - b.doorXCenter, player.z - doorZ) < 3.8;
+      return Math.hypot(player.x - b.doorXCenter, player.z - doorZ) < BUILDING_DOOR_AUTO_OPEN_RADIUS;
     },
   });
   player.x = playerSolved.x;
@@ -2190,12 +2414,28 @@ export function resolveLivingWorldCollisions(
 
   for (let i = 0; i < world.npcs.length; i++) {
     const npc = world.npcs[i];
+    const targetBuilding = npc.waypoints[npc.waypointIdx]
+      ? findBuildingAt(npc.waypoints[npc.waypointIdx].x, npc.waypoints[npc.waypointIdx].z)
+      : null;
     const s = resolveWorldObstacles(npc.x, npc.z, npc.x, npc.z, npc.radius ?? 0.29, {
       includeCrate: true,
-      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, npc.x, npc.z, 3.6),
+      allowOpenDoorFor: (b) =>
+        b.id === targetBuilding?.id || isBuildingDoorAutoOpen(b, npc.x, npc.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
     });
     npc.x = s.x;
     npc.z = s.z;
+    if (targetBuilding) {
+      const doorZ = targetBuilding.doorSide === 'south' ? targetBuilding.zMax : targetBuilding.zMin;
+      const inwardSign = targetBuilding.doorSide === 'south' ? -1 : 1;
+      const inside = findBuildingAt(npc.x, npc.z)?.id === targetBuilding.id;
+      if (
+        Math.abs(npc.z - doorZ) < 0.42 &&
+        Math.abs(npc.x - targetBuilding.doorXCenter) < targetBuilding.doorOpeningHalfWidth - (npc.radius ?? 0.29) * 0.35
+      ) {
+        npc.x += Math.max(-0.06, Math.min(0.06, targetBuilding.doorXCenter - npc.x));
+        npc.z += (inside ? -inwardSign : inwardSign) * 0.06;
+      }
+    }
     npc.y = getBaseGroundHeight(npc.x, npc.z).height;
   }
   for (let i = 0; i < world.dogs.length; i++) {
@@ -2203,7 +2443,7 @@ export function resolveLivingWorldCollisions(
     const owner = world.npcs[dog.ownerId];
     const s = resolveWorldObstacles(dog.x, dog.z, dog.x, dog.z, dog.radius ?? 0.22, {
       includeCrate: true,
-      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner ? owner.x : dog.x, owner ? owner.z : dog.z, 3.8),
+      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, owner ? owner.x : dog.x, owner ? owner.z : dog.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
     });
     dog.x = s.x;
     dog.z = s.z;

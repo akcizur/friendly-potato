@@ -27,7 +27,7 @@ export const QuickSlotBar: React.FC<QuickSlotBarProps> = ({
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-2.5 z-30 flex flex-col items-center gap-1.5 px-2">
+    <div data-pixel-ui="quick-slot-bar" className="pointer-events-none fixed inset-x-0 bottom-2.5 z-30 flex flex-col items-center gap-1.5 px-2">
       {/* Compact Vitals & Weight Strip */}
       <div className="nc-panel pointer-events-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-[10.5px] tabular-nums">
         <div className="flex items-center gap-1.5">
@@ -64,7 +64,7 @@ export const QuickSlotBar: React.FC<QuickSlotBarProps> = ({
 
       {/* Quick Slots 1–9 + Action Keycaps */}
       <div className="pointer-events-auto flex max-w-full items-center gap-1.5">
-        <div className="nc-panel flex items-center gap-1 overflow-x-auto p-1">
+        <div data-pixel-ui="quick-slot-list" className="nc-panel flex items-center gap-1 overflow-x-auto p-1">
           {inventory.quickSlots.map((itemId, idx) => {
             const def = itemId ? ITEMS[itemId] : null;
             const count = itemId ? inventory.items[itemId] ?? 0 : 0;

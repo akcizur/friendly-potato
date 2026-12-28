@@ -17,6 +17,8 @@ export interface ItemStats {
 export interface ItemEffect {
   hp?: number;
   energy?: number;
+  hunger?: number;
+  thirst?: number;
 }
 
 export interface ItemDefinition {
@@ -78,6 +80,9 @@ export interface WorldObjectRuntimeState {
 export interface PlayerVitals {
   hp: number; // 0..100
   energy: number; // 0..100
+  hunger: number; // 0..100, hunger need
+  thirst: number; // 0..100, thirst need
+  boredom: number; // 0..100, higher is more bored
   torchLit: boolean;
 }
 
@@ -129,8 +134,8 @@ export const ITEMS: Readonly<Record<string, ItemDefinition>> = {
     weight: 0.4,
     stack: 10,
     use: 'eat',
-    effect: { energy: 15 },
-    desc: 'Jednoduchý bochník chleba z pekárny. Doplní energii.',
+    effect: { energy: 15, hunger: 24 },
+    desc: 'Jednoduchý bochník chleba z pekárny. Zasytí a doplní energii.',
   },
   apple: {
     id: 'apple',
@@ -140,7 +145,7 @@ export const ITEMS: Readonly<Record<string, ItemDefinition>> = {
     weight: 0.2,
     stack: 20,
     use: 'eat',
-    effect: { energy: 8 },
+    effect: { energy: 8, hunger: 13, thirst: 5 },
     desc: 'Čerstvé jablko ze sadu.',
   },
   water: {
@@ -151,7 +156,7 @@ export const ITEMS: Readonly<Record<string, ItemDefinition>> = {
     weight: 0.5,
     stack: 10,
     use: 'drink',
-    effect: { energy: 10 },
+    effect: { energy: 10, thirst: 30 },
     desc: 'Láhev pitné vody.',
   },
   // Léky
@@ -528,6 +533,9 @@ export function createInitialInventoryState(): InventoryState {
     vitals: {
       hp: 85,
       energy: 78,
+      hunger: 18,
+      thirst: 12,
+      boredom: 12,
       torchLit: false,
     },
   };
@@ -546,7 +554,13 @@ export function loadInventoryState(): InventoryState {
     customSuits: Array.isArray(loaded.customSuits) ? loaded.customSuits : [],
     maxBaseWeight: typeof loaded.maxBaseWeight === 'number' ? loaded.maxBaseWeight : 50,
     world: { ...fallback.world, ...(loaded.world ?? {}) },
-    vitals: { ...fallback.vitals, ...(loaded.vitals ?? {}) },
+    vitals: {
+      ...fallback.vitals,
+      ...(loaded.vitals ?? {}),
+      hunger: typeof loaded.vitals?.hunger === 'number' ? loaded.vitals.hunger : fallback.vitals.hunger,
+      thirst: typeof loaded.vitals?.thirst === 'number' ? loaded.vitals.thirst : fallback.vitals.thirst,
+      boredom: typeof loaded.vitals?.boredom === 'number' ? loaded.vitals.boredom : fallback.vitals.boredom,
+    },
   };
 }
 
@@ -699,16 +713,18 @@ export function useInventoryItem(
   if (def.use === 'eat' || def.use === 'drink') {
     const removed = removeItem(state, id, 1);
     if (!removed) return { next: state, ok: false, message: 'Došlo', tone: 'error' };
-    const delta = def.effect?.energy ?? 10;
-    const nextEnergy = Math.min(100, removed.vitals.energy + delta);
+    const energyDelta = def.effect?.energy ?? 10;
+    const nextEnergy = Math.min(100, removed.vitals.energy + energyDelta);
+    const nextHunger = Math.max(0, removed.vitals.hunger - (def.effect?.hunger ?? 0));
+    const nextThirst = Math.max(0, removed.vitals.thirst - (def.effect?.thirst ?? 0));
     return {
       next: {
         ...removed,
-        vitals: { ...removed.vitals, energy: nextEnergy },
+        vitals: { ...removed.vitals, energy: nextEnergy, hunger: nextHunger, thirst: nextThirst },
       },
       ok: true,
-      message: `Použito: ${def.name} (+${delta} energie)`,
-      subtitle: `${def.name} — doplněna energie (${nextEnergy} %).`,
+      message: `Použito: ${def.name}`,
+      subtitle: `${def.name} — energie ${Math.round(nextEnergy)} %, hlad ${Math.round(nextHunger)} %, žízeň ${Math.round(nextThirst)} %.`,
       tone: 'success',
     };
   }

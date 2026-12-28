@@ -34,6 +34,8 @@ import {
 } from '../core/keyBindings';
 import {
   buildHudSnapshot,
+  ALL_BUILDING_DEFS,
+  BUILDING_DOOR_AUTO_OPEN_RADIUS,
   COURSE,
   getBaseGroundHeight,
   getIsometricYawRadians,
@@ -112,6 +114,7 @@ import {
 } from '../core/inputSystem';
 import { TouchControls } from '../components/TouchControls';
 import { SegmentedBar } from '../components/SegmentedBar';
+import { CityRadar } from '../components/CityRadar';
 import { PerfChip } from '../components/PerfChip';
 import { VehicleHud, type VehicleHudSnapshot } from '../components/VehicleHud';
 import {
@@ -185,6 +188,7 @@ interface SandboxViewportProps {
   inventoryState?: InventoryState;
   equipStats?: ComputedEquipStats;
   gameplayOverlayOpen?: boolean;
+  dialogueActive?: boolean;
   onInteractWorldObject?: (objectId: string) => { burstColor?: number } | void;
   onVehicleActiveChange?: (active: boolean) => void;
   onCombatDamage?: (damage: number) => void;
@@ -208,7 +212,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 const STATIC_BUILD_OBSTACLES: RectObstacle[] = [
-  ...COURSE.buildings.map((b) => ({
+  ...ALL_BUILDING_DEFS.map((b) => ({
     xMin: b.xMin - 0.5,
     xMax: b.xMax + 0.5,
     zMin: b.zMin - 0.5,
@@ -228,7 +232,6 @@ const BOOKMARKS_STORAGE_KEY = 'mac_iso_bookmarks_v1';
 const _desiredTarget = new THREE.Vector3();
 const _currentTarget = new THREE.Vector3();
 const _carryWorldPos = new THREE.Vector3();
-const _arrowDir = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _ndcVec = new THREE.Vector2();
 const _hitVec = new THREE.Vector3();
@@ -241,6 +244,20 @@ const VIEW_MODE_LABELS: Record<CameraViewMode, string> = {
   third: 'Kamera: Třetí osoba (3RD)',
   first: 'Kamera: První osoba (1ST)',
 };
+
+const StatusMeterRow: React.FC<{ label: string; value: number; tone: 'green' | 'amber' | 'red' | 'blue' }> = ({
+  label,
+  value,
+  tone,
+}) => (
+  <div className="grid grid-cols-[48px_minmax(0,1fr)_26px] items-center gap-1.5 tabular-nums" aria-label={`${label}: ${Math.round(value)} procent`}>
+    <span className="text-[#dcd5c8]">{label}</span>
+    <span className="min-w-0 overflow-hidden">
+      <SegmentedBar value={value} max={100} segments={10} tone={tone} heightClass="h-[9px]" />
+    </span>
+    <span className="text-right text-[#fcf9f2]">{Math.round(value)}</span>
+  </div>
+);
 
 const _snapTarget = new THREE.Vector3();
 const _thirdCamGoal = new THREE.Vector3();
@@ -313,6 +330,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   inventoryState,
   equipStats,
   gameplayOverlayOpen = false,
+  dialogueActive = false,
   onInteractWorldObject,
   onVehicleActiveChange,
   onCombatDamage,
@@ -320,6 +338,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [isoAngleIndex, setIsoAngleIndex] = useState<0 | 1 | 2 | 3>(0);
   const [cameraViewMode, setCameraViewMode] = useState<CameraViewMode>('iso');
+  const [gpsWaypoint, setGpsWaypoint] = useState<{ x: number; z: number } | null>(null);
   const [orthoSizeDisplay, setOrthoSizeDisplay] = useState<number>(ISO_ORTHO_SIZE_DEFAULT);
   const [contextLost, setContextLost] = useState(false);
 
@@ -338,7 +357,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   const isoAngleIndexRef = useRef<0 | 1 | 2 | 3>(isoAngleIndex);
   const cameraViewModeRef = useRef<CameraViewMode>('iso');
-  const lastOutdoorViewRef = useRef<CameraViewMode>('iso');
   const pendingViewSyncRef = useRef<{ next: CameraViewMode; prev: CameraViewMode } | null>(null);
   const targetOrthoSizeRef = useRef<number>(ISO_ORTHO_SIZE_DEFAULT);
   const panOffsetRef = useRef<GridCell>({ x: 0, z: 0 });
@@ -374,6 +392,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const inventoryStateRef = useRef<InventoryState | undefined>(inventoryState);
   const equipStatsRef = useRef<ComputedEquipStats | undefined>(equipStats);
   const gameplayOverlayOpenRef = useRef<boolean>(gameplayOverlayOpen);
+  const dialogueActiveRef = useRef<boolean>(dialogueActive);
   const onInteractWorldObjectRef = useRef(onInteractWorldObject);
   const onVehicleActiveChangeRef = useRef(onVehicleActiveChange);
   const onCombatDamageRef = useRef(onCombatDamage);
@@ -527,6 +546,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     studioDrawerRef.current = studioDrawer;
     if (studioDrawer !== 'none') {
       pressedKeysRef.current.clear();
+      targetPanOffsetRef.current = { x: 0, z: 0 };
+      if (document.pointerLockElement) document.exitPointerLock?.();
     }
   }, [studioDrawer]);
   useEffect(() => {
@@ -602,8 +623,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     gameplayOverlayOpenRef.current = gameplayOverlayOpen;
     if (gameplayOverlayOpen) {
       pressedKeysRef.current.clear();
+      targetPanOffsetRef.current = { x: 0, z: 0 };
+      if (document.pointerLockElement) document.exitPointerLock?.();
     }
   }, [gameplayOverlayOpen]);
+  useEffect(() => {
+    dialogueActiveRef.current = dialogueActive;
+  }, [dialogueActive]);
   useEffect(() => {
     onInteractWorldObjectRef.current = onInteractWorldObject;
   }, [onInteractWorldObject]);
@@ -615,6 +641,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       lastEventIdRef.current = 0;
       pressedKeysRef.current.clear();
       targetPanOffsetRef.current = { x: 0, z: 0 };
+        setGpsWaypoint(null);
     }
   }, [resetToken]);
 
@@ -664,8 +691,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     pendingViewSyncRef.current = { next, prev };
     cameraViewModeRef.current = next;
     setCameraViewMode(next);
-    // Remember manual 3RD / 1ST choice indoors and outdoors so it persists smoothly
-    lastOutdoorViewRef.current = next;
     if (next === 'iso' && document.pointerLockElement) {
       try {
         document.exitPointerLock?.();
@@ -778,7 +803,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = container.clientWidth || window.innerWidth || 1280;
     const height = container.clientHeight || window.innerHeight || 720;
@@ -1288,28 +1313,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     contactShadow.rotation.x = -Math.PI / 2;
     scene.add(contactShadow);
 
-    const gizmoGroup = new THREE.Group();
-    const sphereGizmoGeo = new THREE.SphereGeometry(0.2, 8, 6);
-    const sphereGizmoMat = new THREE.MeshBasicMaterial({
-      color: 0x10b981,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.65,
-    });
-    const sphereGizmo = new THREE.Mesh(sphereGizmoGeo, sphereGizmoMat);
-    gizmoGroup.add(sphereGizmo);
-
-    const arrowHelper = new THREE.ArrowHelper(
-      new THREE.Vector3(0, 0, -1),
-      new THREE.Vector3(0, 0.08, 0),
-      0.8,
-      0xf59e0b,
-      0.22,
-      0.14
-    );
-    gizmoGroup.add(arrowHelper);
-    scene.add(gizmoGroup);
-
     // Click-to-move ground target ring (warm amber concentric marker)
     const targetMarkerGroup = new THREE.Group();
     const targetRingOuterGeo = new THREE.RingGeometry(0.32, 0.42, 28);
@@ -1338,7 +1341,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           width,
           height,
           renderer.getPixelRatio(),
-          [atmosphere.group, onionSkin.group, contactShadow, gizmoGroup, particles.mesh]
+          [atmosphere.group, onionSkin.group, contactShadow, particles.mesh]
         );
 
     if (!isSoftwareGl) {
@@ -1362,7 +1365,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let lastTouchMid: { x: number; y: number } | null = null;
     let touchTapStart: { x: number; y: number; moved: boolean } | null = null;
     // Perspective camera look state (shared by 3RD chase & 1ST FPW views, indoors & outdoors)
-    let wasIndoor = false;
     let fpwYaw = 0;
     let fpwPitch = -0.04;
     let thirdCamDist = 5.4;
@@ -1976,36 +1978,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const indoorActive = s.isIndoor && mode !== 'title' && studioDrawerRef.current === 'none';
       proceduralAudio.setIndoor(indoorActive);
 
-      // Sync camera mode automatically on entering/exiting buildings (users can still override anytime with V or buttons)
-      if (indoorActive !== wasIndoor) {
-        wasIndoor = indoorActive;
-        if (indoorActive) {
-          lastOutdoorViewRef.current = cameraViewModeRef.current;
-          if (cameraViewModeRef.current === 'iso') {
-            pendingViewSyncRef.current = { next: 'first', prev: 'iso' };
-            cameraViewModeRef.current = 'first';
-            setCameraViewMode('first');
-            document.body.dataset.viewMode = 'fpw';
-            showToastRef.current('Interiér · Pohled z první osoby (V = přepnout)');
-            onSubtitleCueRef.current?.({ speaker: 'Prostředí', text: 'Vstoupili jste do interiéru. Stiskem V můžete kdykoli změnit úhel kamery.' });
-          }
-        } else {
-          const restore = lastOutdoorViewRef.current;
-          if (cameraViewModeRef.current !== restore) {
-            pendingViewSyncRef.current = { next: restore, prev: cameraViewModeRef.current };
-            cameraViewModeRef.current = restore;
-            setCameraViewMode(restore);
-            document.body.dataset.viewMode = restore === 'first' ? 'fpw' : restore;
-          }
-          if (restore === 'iso') {
-            isFpwDragging = false;
-            releasePointerLockIfOwned();
-            showToastRef.current('Exteriér · Izometrická kamera (V = přepnout)');
-            onSubtitleCueRef.current?.({ speaker: 'Prostředí', text: 'Jste zpět na sídlišti. Prozkoumejte světla, postavy i všechny režimy kamery.' });
-          }
-        }
-      }
-
       const pendingSync = pendingViewSyncRef.current;
       if (pendingSync) {
         pendingViewSyncRef.current = null;
@@ -2205,11 +2177,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       for (let i = 0; i < course.buildingDoors.length; i++) {
         const door = course.buildingDoors[i];
         const b = door.def;
-        let shouldOpen = isBuildingDoorAutoOpen(b, s.x, s.z, 3.8);
+        let shouldOpen = isBuildingDoorAutoOpen(b, s.x, s.z, BUILDING_DOOR_AUTO_OPEN_RADIUS);
         if (!shouldOpen) {
           for (let n = 0; n < livingWorld.npcs.length; n++) {
             const npc = livingWorld.npcs[n];
-            if (isBuildingDoorAutoOpen(b, npc.x, npc.z, 2.9)) {
+            if (isBuildingDoorAutoOpen(b, npc.x, npc.z, BUILDING_DOOR_AUTO_OPEN_RADIUS)) {
               shouldOpen = true;
               break;
             }
@@ -2241,26 +2213,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       } else {
         course.pickupCrate.position.lerp(course.pickupHomePos, 1 - Math.exp(-10 * dt));
         course.pickupCrate.rotation.y = 0;
-      }
-
-      const showG = camCfg.showGizmos && mode !== 'title' && !isFirstPersonView;
-      gizmoGroup.visible = showG;
-      if (showG) {
-        sphereGizmo.position.set(s.x, s.y + 0.1 - cfg.rayLength, s.z);
-        const rScale = cfg.sphereRadius / 0.2;
-        sphereGizmo.scale.set(rScale, rScale, rScale);
-        sphereGizmoMat.color.setHex(s.isGrounded ? 0x10b981 : 0xf59e0b);
-
-        const speedMag = Math.hypot(s.vx, s.vz);
-        arrowHelper.position.set(s.x, s.y + 0.08, s.z);
-        if (speedMag > 0.15) {
-          _arrowDir.set(s.vx / speedMag, 0, s.vz / speedMag);
-          arrowHelper.setDirection(_arrowDir);
-          arrowHelper.setLength(Math.min(2.0, 0.45 + speedMag * 0.28), 0.22, 0.14);
-          arrowHelper.visible = true;
-        } else {
-          arrowHelper.visible = false;
-        }
       }
 
       // Sync placed factory buildings & animated belt arrows
@@ -2502,7 +2454,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           let clampedY = rawGoalY;
           let clampedZ = rawGoalZ;
           const activeBldg = indoorActive
-            ? COURSE.buildings.find(
+            ? ALL_BUILDING_DEFS.find(
                 (b) => s.x >= b.xMin && s.x <= b.xMax && s.z >= b.zMin && s.z <= b.zMax
               ) ?? null
             : null;
@@ -2520,8 +2472,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
               const py = targetY + (rawGoalY - targetY) * u;
               const pz = s.z + (rawGoalZ - s.z) * u;
               let blocked = false;
-              for (let bi = 0; bi < COURSE.buildings.length; bi++) {
-                const b = COURSE.buildings[bi];
+              for (let bi = 0; bi < ALL_BUILDING_DEFS.length; bi++) {
+                const b = ALL_BUILDING_DEFS[bi];
                 if (
                   px > b.xMin - wallPad &&
                   px < b.xMax + wallPad &&
@@ -2738,7 +2690,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const mode = gameModeRef.current;
       const pb = playbackRef.current;
       const simSpeed = pb.playing ? pb.speed : 0;
-      const dt = mode === 'paused' ? 0 : rawDt * cameraSettingsRef.current.timeScale * simSpeed;
+      const dialogueScale = dialogueActiveRef.current ? 0.28 : 1;
+      const dt = mode === 'paused' ? 0 : rawDt * cameraSettingsRef.current.timeScale * simSpeed * dialogueScale;
       lastTime = now;
 
       if (mode === 'title') {
@@ -3325,8 +3278,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       contactShadowGeo.dispose();
       contactShadowMat.dispose();
       shadowTex.dispose();
-      sphereGizmoGeo.dispose();
-      sphereGizmoMat.dispose();
       targetRingOuterGeo.dispose();
       targetRingInnerGeo.dispose();
       targetRingMat.dispose();
@@ -3372,6 +3323,35 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const worldInteractables = simRef.current.interactables;
   const showGameplayHud = gameMode === 'playing' && studioDrawer === 'none';
   const glyphs = getInputGlyphs(inputDevice, gamepadProfile);
+  const vitals = inventoryState?.vitals ?? {
+    hp: 100,
+    energy: 100,
+    hunger: 0,
+    thirst: 0,
+    boredom: 0,
+    torchLit: false,
+  };
+  const fatigue = 100 - vitals.energy;
+  const healthCondition = vitals.hp < 25
+    ? 'Kritický'
+    : vitals.hp < 55
+      ? 'Zraněný'
+      : vitals.hunger > 75 || vitals.thirst > 75
+        ? 'Oslabený'
+        : 'Zdravý';
+  const mood = vitals.hp < 25
+    ? 'Ve stresu'
+    : vitals.hp < 55
+      ? 'Neklidná'
+      : fatigue > 75
+        ? 'Vyčerpaná'
+        : vitals.hunger > 70 || vitals.thirst > 70
+          ? 'Podrážděná'
+          : vitals.boredom > 70
+            ? 'Znudená'
+            : vitals.boredom < 30 && fatigue < 40
+              ? 'V pohodě'
+              : 'Neutrální';
 
   return (
     <div className="fixed inset-0 h-screen w-screen overflow-hidden bg-[#11100e]">
@@ -3473,7 +3453,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       {/* Compact VHS / CRT terminal telemetry HUD */}
       {showGameplayHud && (
         <div data-pixel-ui="world-hud" className="pointer-events-none absolute top-3.5 left-3.5 z-20 flex flex-col gap-1.5">
-          <div className="nc-window relative min-w-[274px] max-w-[324px] font-mono text-[11px] leading-snug">
+          <div data-pixel-ui="hud-panel" className="nc-window relative min-w-[274px] max-w-[324px] font-mono text-[11px] leading-snug">
             <div className="flex items-center justify-between gap-3 border-b border-[#ebe4d6]/22 px-3 py-1.5 text-[9px] font-bold tracking-[0.16em] text-[#dce8d9]">
               <span>HUD://PLAYER.SYS</span>
               <span className="text-[#8e9b89]">{buildMode ? 'BUILD MODE' : 'LIVE FEED'}</span>
@@ -3512,6 +3492,17 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 <div className="flex items-center gap-2">
                   <SegmentedBar value={hud.worldSpeedMs} max={7.0} segments={12} tone="white" heightClass="h-[10px]" />
                   <span className="w-7 text-right text-[10.5px] font-semibold text-[#fcf9f2]">{hud.worldSpeedMs.toFixed(1)}</span>
+                </div>
+              </div>
+              <div className="space-y-1 border-t border-[#ebe4d6]/12 pt-2" aria-label="Stav postavy">
+                <StatusMeterRow label="Život" value={vitals.hp} tone={vitals.hp < 35 ? 'red' : vitals.hp > 70 ? 'green' : 'amber'} />
+                <StatusMeterRow label="Žízeň" value={vitals.thirst} tone={vitals.thirst > 70 ? 'red' : vitals.thirst > 35 ? 'amber' : 'blue'} />
+                <StatusMeterRow label="Hlad" value={vitals.hunger} tone={vitals.hunger > 70 ? 'red' : vitals.hunger > 35 ? 'amber' : 'green'} />
+                <StatusMeterRow label="Únava" value={fatigue} tone={fatigue > 70 ? 'red' : fatigue > 35 ? 'amber' : 'green'} />
+                <StatusMeterRow label="Nuda" value={vitals.boredom} tone={vitals.boredom > 70 ? 'red' : vitals.boredom > 35 ? 'amber' : 'green'} />
+                <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 border-t border-[#ebe4d6]/12 pt-1.5 text-[10px]">
+                  <span>Zdraví: <b className={healthCondition === 'Zdravý' ? 'text-[#78d892]' : 'text-[#f2a22a]'}>{healthCondition}</b></span>
+                  <span>Nálada: <b className="text-[#fcf9f2]">{mood}</b></span>
                 </div>
               </div>
               <div data-pixel-ui="hud-debug" className="grid grid-cols-3 gap-x-2 border-t border-[#ebe4d6]/12 pt-2 text-[10px]">
@@ -3560,6 +3551,18 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {showGameplayHud && !buildMode && !gameplayOverlayOpen && livingWorldRef.current && (
+        <CityRadar
+          playerX={simRef.current.x}
+          playerZ={simRef.current.z}
+          playerYaw={simRef.current.yaw}
+          npcs={livingWorldRef.current.npcs}
+          cars={livingWorldRef.current.cars}
+          waypoint={gpsWaypoint}
+          onSetWaypoint={setGpsWaypoint}
+        />
       )}
 
       {/* Refined Minimal First-Person reticle in 1ST view */}
@@ -3618,7 +3621,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           )}
 
           {cameraViewMode === 'iso' || buildMode ? (
-            <div className="pointer-events-auto flex items-center gap-1 border border-[#ebe4d6]/25 bg-[#161411]/94 p-1 shadow-[0_10px_24px_rgba(0,0,0,0.46)]">
+            <div data-pixel-ui="camera-iso-tools" className="pointer-events-auto flex items-center gap-1 border border-[#ebe4d6]/25 bg-[#161411]/94 p-1 shadow-[0_10px_24px_rgba(0,0,0,0.46)]">
               <button
                 type="button"
                 tabIndex={-1}

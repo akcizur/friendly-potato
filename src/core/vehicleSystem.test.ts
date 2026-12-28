@@ -27,7 +27,9 @@ test('vehicle system spawns period Škoda cars, VB service vehicle and Tatra 815
   assert.ok(truck.x > 40 && truck.speedKmh === 0, 'Tatra should spawn on the open east boulevard');
   assert.ok(VEHICLE_SPECS.find((spec) => spec.id === 'tatra_815')!.length > 8);
   assert.equal(sampleDriveSurface(skoda.x, skoda.z), 'asphalt');
-  assert.equal(sampleDriveSurface(0, -21), 'asphalt'); // north ring road
+  assert.equal(sampleDriveSurface(0, -29.5), 'asphalt'); // north ring road
+  assert.equal(sampleDriveSurface(0, 21), 'asphalt'); // residential connector
+  assert.equal(sampleDriveSurface(-26, 8), 'asphalt'); // residential connector
   assert.equal(sampleDriveSurface(-36, -6), 'asphalt'); // west ring avenue
 });
 

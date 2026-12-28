@@ -201,6 +201,7 @@ const COLOR_GRADE_SHADER = {
     uVignette: { value: 0.16 },
     uGrain: { value: 0.0045 },
     uChromatic: { value: 0.0 },
+    uFisheye: { value: 0.014 },
     uMotionBlur: { value: 0.0 },
     uDofAmount: { value: 0.0 },
     tDepth: { value: null },
@@ -229,6 +230,7 @@ const COLOR_GRADE_SHADER = {
     uniform float uVignette;
     uniform float uGrain;
     uniform float uChromatic;
+    uniform float uFisheye;
     uniform float uMotionBlur;
     uniform float uDofAmount;
     uniform vec3 uShadowTint;
@@ -237,6 +239,12 @@ const COLOR_GRADE_SHADER = {
 
     float filmNoise(vec2 p) {
       return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 7.3) * 43758.5453) - 0.5;
+    }
+
+    vec2 lensUv(vec2 uv) {
+      vec2 centered = uv - 0.5;
+      float radius2 = dot(centered, centered);
+      return clamp(0.5 + centered * (1.0 - uFisheye * radius2), vec2(0.001), vec2(0.999));
     }
 
     vec3 sampleWithCA(vec2 uv) {
@@ -251,25 +259,26 @@ const COLOR_GRADE_SHADER = {
     }
 
     void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = max(vec3(0.0), sampleWithCA(vUv));
+      vec2 warpedUv = lensUv(vUv);
+      vec4 tex = texture2D(tDiffuse, warpedUv);
+      vec3 col = max(vec3(0.0), sampleWithCA(warpedUv));
 
       // Subtle edge-weighted radial motion blur during high-speed sprint
       if (uMotionBlur > 0.005) {
-        vec2 radial = vUv - 0.5;
+        vec2 radial = warpedUv - 0.5;
         float dist = length(radial);
         vec2 stepUv = radial * (uMotionBlur * dist * 0.028);
         vec3 acc = col * 0.42;
-        acc += texture2D(tDiffuse, vUv - stepUv).rgb * 0.28;
-        acc += texture2D(tDiffuse, vUv - stepUv * 2.0).rgb * 0.18;
-        acc += texture2D(tDiffuse, vUv - stepUv * 3.0).rgb * 0.12;
+        acc += texture2D(tDiffuse, warpedUv - stepUv).rgb * 0.28;
+        acc += texture2D(tDiffuse, warpedUv - stepUv * 2.0).rgb * 0.18;
+        acc += texture2D(tDiffuse, warpedUv - stepUv * 3.0).rgb * 0.12;
         col = max(vec3(0.0), acc);
       }
 
       // Depth-aware tilt-shift: a narrow horizontal focus plane with gradually
       // increasing foreground/background blur, like a real miniature photography lens.
       if (uDofAmount > 0.01) {
-        vec2 depthUv = clamp(vUv, 0.001, 0.999);
+        vec2 depthUv = warpedUv;
         float packedDepth = unpackRGBAToDepth(texture2D(tDepth, depthUv));
         float viewZ = uDepthIsOrtho > 0.5
           ? orthographicDepthToViewZ(packedDepth, uDepthNear, uDepthFar)
@@ -299,8 +308,8 @@ const COLOR_GRADE_SHADER = {
           for (int i = 0; i < 6; i++) {
             float angle = float(i) * (TAU / 6.0);
             vec2 dir = vec2(cos(angle), sin(angle));
-            vec2 uv1 = clamp(vUv + dir * px, 0.001, 0.999);
-            vec2 uv2 = clamp(vUv + dir * px * 1.85, 0.001, 0.999);
+            vec2 uv1 = clamp(warpedUv + dir * px, 0.001, 0.999);
+            vec2 uv2 = clamp(warpedUv + dir * px * 1.85, 0.001, 0.999);
             float d1Packed = unpackRGBAToDepth(texture2D(tDepth, uv1));
             float d2Packed = unpackRGBAToDepth(texture2D(tDepth, uv2));
             float d1z = uDepthIsOrtho > 0.5
@@ -443,8 +452,10 @@ export function createPostPipeline(
   const ssaoCompositePass = new ShaderPass({
     uniforms: {
       tDiffuse: { value: null },
-      tAO: { value: aoRT.texture },
-      tDepth: { value: depthRT.texture },
+      // ShaderPass clones its uniforms in the constructor. Assign render-target
+      // textures after construction because those textures cannot be cloned.
+      tAO: { value: null },
+      tDepth: { value: null },
       uAoResolution: { value: new THREE.Vector2(halfW, halfH) },
       uStrength: { value: 0.44 },
       uNear: { value: 2.0 },
@@ -454,6 +465,8 @@ export function createPostPipeline(
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: SSAO_COMPOSITE_FRAG,
   });
+  ssaoCompositePass.uniforms.tAO.value = aoRT.texture;
+  ssaoCompositePass.uniforms.tDepth.value = depthRT.texture;
   composer.addPass(ssaoCompositePass);
 
   // Subtle half-res bloom strictly on bright sun reflections, lamps, neon signs & headlights

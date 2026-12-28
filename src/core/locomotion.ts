@@ -16,8 +16,72 @@ import type {
   MovementConfig,
 } from './types';
 
-export const WORLD_BOUND_X = 23.0;
-export const WORLD_BOUND_Z = 19.0;
+// The playable district spans roughly 6× the original compact block.
+export const WORLD_BOUND_X = 54.0;
+export const WORLD_BOUND_Z = 42.0;
+
+/** Secondary neighborhood streets shared by rendering, walking and vehicle surface sampling. */
+export const DISTRICT_STREETS = {
+  // The inner pair leaves clear front and rear access around the original shops.
+  // Outer roads sit just beyond the north/south residential parcels.
+  horizontal: [-29.5, -19, 21, 29] as const,
+  vertical: [-34, -26, 26, 34] as const,
+  width: 4.2,
+  sidewalkWidth: 1.8,
+} as const;
+
+export interface DistrictTrafficRoute {
+  id: string;
+  centerZ: number;
+  minX: number;
+  maxX: number;
+  eastLaneOffset: number;
+  westLaneOffset: number;
+  crossingXs: readonly number[];
+}
+
+/** Local traffic uses bounded street edges between junctions from the shared street grid. */
+export const DISTRICT_TRAFFIC_ROUTES: readonly DistrictTrafficRoute[] = [
+  // Right-hand traffic: eastbound vehicles use the south (+Z) lane and westbound the north (-Z) lane.
+  { id: 'residential_north', centerZ: DISTRICT_STREETS.horizontal[0], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
+  { id: 'residential_north_inner', centerZ: DISTRICT_STREETS.horizontal[1], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
+  { id: 'residential_south', centerZ: DISTRICT_STREETS.horizontal[2], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
+  { id: 'residential_south_inner', centerZ: DISTRICT_STREETS.horizontal[3], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
+];
+
+/** Procedural enterable panel buildings placed inside the residential blocks. */
+export const DISTRICT_PANELAKS = [
+  { id: 'panelak_d1', x: -46, z: -37.5, width: 10, depth: 8, floors: 5, color: 0xb9c4c6, seed: 17 },
+  { id: 'panelak_d2', x: 46, z: -37.5, width: 10, depth: 8, floors: 4, color: 0xd1c4b1, seed: 29 },
+  { id: 'panelak_d3', x: -46, z: 1, width: 10, depth: 9, floors: 5, color: 0xc3b7aa, seed: 43 },
+  { id: 'panelak_d4', x: 46, z: 1, width: 10, depth: 9, floors: 4, color: 0xb7c7c1, seed: 53 },
+  { id: 'panelak_d5', x: -9, z: -37.5, width: 10, depth: 8, floors: 4, color: 0xc8c0b3, seed: 67 },
+  { id: 'panelak_d6', x: 9, z: -37.5, width: 10, depth: 8, floors: 5, color: 0xb7c1c9, seed: 79 },
+  { id: 'panelak_d7', x: -46, z: 37, width: 10, depth: 8, floors: 4, color: 0xc6b9aa, seed: 83 },
+  { id: 'panelak_d8', x: 46, z: 37, width: 10, depth: 8, floors: 5, color: 0xb2c0c2, seed: 97 },
+  { id: 'panelak_d9', x: -9, z: 37, width: 10, depth: 8, floors: 5, color: 0xc8c5b7, seed: 101 },
+  { id: 'panelak_d10', x: 9, z: 37, width: 10, depth: 8, floors: 4, color: 0xb8c4bd, seed: 113 },
+] as const;
+
+export const DISTRICT_TREES = [
+  { x: -40, z: -24.5, scale: 0.9 }, { x: 0, z: -24.5, scale: 1.05 }, { x: 40, z: -24.5, scale: 0.92 },
+  { x: -40, z: 35, scale: 1.0 }, { x: 0, z: 35, scale: 0.94 }, { x: 40, z: 35, scale: 1.08 },
+] as const;
+
+export const DISTRICT_RECYCLING_STATIONS = [
+  { x: -38, z: -32.4 }, { x: 0, z: -32.4 }, { x: 39, z: -32.4 },
+  { x: -38, z: 32.35 }, { x: 0, z: 32.35 }, { x: 39, z: 32.35 },
+] as const;
+
+/** Four visible detached garages in the service lane behind the original shop row. */
+export const DISTRICT_GARAGES = Array.from({ length: 4 }, (_, index) => ({
+  id: `garage_${index + 1}`,
+  x: -12 + index * 3.8,
+  z: -12.3,
+  width: 3.8,
+  depth: 5,
+  height: 2.65,
+}));
 
 export type BuildingKind = 'panelak' | 'potraviny' | 'pekarna' | 'lekarna';
 
@@ -43,7 +107,7 @@ export interface BuildingDef {
   zMin: number;
   zMax: number;
   wallThickness: number;
-  height: number; // Strictly 1-story (přízemí only)
+  height: number; // Exterior wall height above the ground floor
   enterable: boolean;
   doorSide: 'south' | 'north';
   doorXCenter: number;
@@ -205,6 +269,29 @@ const MAIN_BUILDINGS: BuildingDef[] = [
   },
 ];
 
+export const DISTRICT_BUILDING_DEFS: BuildingDef[] = DISTRICT_PANELAKS.map((building) => ({
+  id: building.id,
+  name: `Panelák ${building.id.replace('panelak_d', '')}`,
+  kind: 'panelak',
+  xMin: building.x - building.width * 0.5,
+  xMax: building.x + building.width * 0.5,
+  zMin: building.z - building.depth * 0.5,
+  zMax: building.z + building.depth * 0.5,
+  wallThickness: 0.22,
+  height: building.floors * 2.45 + 0.25,
+  enterable: true,
+  doorSide: building.z < 0 ? 'south' : 'north',
+  doorXCenter: building.x,
+  doorOpeningHalfWidth: 0.92,
+  doorHeight: 2.2,
+  interiorObstacles: [],
+}));
+
+export const ALL_BUILDING_DEFS: readonly BuildingDef[] = [...MAIN_BUILDINGS, ...DISTRICT_BUILDING_DEFS];
+
+/** Shared sensor radius so NPC collision, the player controller and door animation agree. */
+export const BUILDING_DOOR_AUTO_OPEN_RADIUS = 4.2;
+
 export interface StaticCircleObstacle {
   x: number;
   z: number;
@@ -244,11 +331,14 @@ export const WORLD_PROP_BOXES: readonly BuildingObstacle[] = [
   { xMin: -23.0, xMax: -21.2, zMin: -8.1, zMax: -4.3, topY: 1.41, standable: true, surfaceLabel: 'Střecha auta' }, // parked2 crimson hatchback (rot PI/2)
   { xMin: 24.66, xMax: 26.54, zMin: -7.92, zMax: -3.68, topY: 1.97, standable: true, surfaceLabel: 'Střecha dodávky' }, // parkedVan white van (rot -PI/2)
   { xMin: 18.3, xMax: 22.1, zMin: 12.92, zMax: 14.68, topY: 1.41, standable: true, surfaceLabel: 'Střecha auta' }, // parked4 moss estate (rot 0)
-  // 4 courtyard brick garages behind Panelák A/Potraviny (x = -12 + i*3.8, z = -16.5)
-  { xMin: -13.9, xMax: -10.1, zMin: -19.0, zMax: -14.0, topY: 2.65, standable: false },
-  { xMin: -10.1, xMax: -6.3, zMin: -19.0, zMax: -14.0, topY: 2.65, standable: false },
-  { xMin: -6.3, xMax: -2.5, zMin: -19.0, zMax: -14.0, topY: 2.65, standable: false },
-  { xMin: -2.5, xMax: 1.3, zMin: -19.0, zMax: -14.0, topY: 2.65, standable: false },
+  ...DISTRICT_GARAGES.map((garage) => ({
+    xMin: garage.x - garage.width * 0.5,
+    xMax: garage.x + garage.width * 0.5,
+    zMin: garage.z - garage.depth * 0.5,
+    zMax: garage.z + garage.depth * 0.5,
+    topY: garage.height,
+    standable: false,
+  })),
   // Intercom console pedestal (-7.8, -3.1)
   { xMin: -7.98, xMax: -7.62, zMin: -3.24, zMax: -2.96, topY: 1.35, standable: false },
   // 5 static interactive world objects (chest, iron chest, workbench, campfire, ore rock)
@@ -260,6 +350,9 @@ export const WORLD_PROP_BOXES: readonly BuildingObstacle[] = [
     topY: d.y + d.height,
     standable: d.kind === 'chest' || d.kind === 'chest_iron' || d.kind === 'crafting',
     surfaceLabel: d.label,
+  })),
+  ...DISTRICT_RECYCLING_STATIONS.map(({ x, z }) => ({
+    xMin: x - 0.98, xMax: x + 0.98, zMin: z - 0.56, zMax: z + 0.56, topY: 1.48, standable: false,
   })),
 ];
 
@@ -283,6 +376,7 @@ export const WORLD_PROP_CIRCLES: readonly StaticCircleObstacle[] = [
   { x: -6.0, z: 15.2, r: 0.28, topY: 4.0, standable: false },
   { x: 3.5, z: 14.8, r: 0.34, topY: 4.0, standable: false },
   { x: 17.6, z: 11.8, r: 0.3, topY: 4.0, standable: false },
+  ...DISTRICT_TREES.map((tree) => ({ x: tree.x, z: tree.z, r: 0.3, topY: 4.0, standable: false })),
   // 10 systematized street lamp poles (ZERO poles in crosswalks or doorways!)
   { x: -14.6, z: 1.15, r: 0.18, topY: 4.2, standable: false },
   { x: -3.4, z: 1.15, r: 0.18, topY: 4.2, standable: false },
@@ -356,9 +450,9 @@ function resolveWorldObstaclesPass(
   let nz = clamp(z, -WORLD_BOUND_Z + pad, WORLD_BOUND_Z - pad);
   let hit = nx !== x || nz !== z;
 
-  // 1. All 7 buildings (split walls + doorway opening + interior obstacles)
-  for (let bi = 0; bi < COURSE.buildings.length; bi++) {
-    const b = COURSE.buildings[bi];
+  // Shared door, wall and interior collision for the original buildings and district paneláky.
+  for (let bi = 0; bi < ALL_BUILDING_DEFS.length; bi++) {
+    const b = ALL_BUILDING_DEFS[bi];
     const ht = b.wallThickness * 0.5;
 
     if (!b.enterable) {
@@ -558,6 +652,8 @@ export function resolveWorldObstacles(
  */
 export function isPositionClear(x: number, z: number, radius: number, includeRoad = false): boolean {
   if (includeRoad && z >= COURSE.road.zMin - radius && z <= COURSE.road.zMax + radius) return false;
+  if (includeRoad && DISTRICT_STREETS.horizontal.some((streetZ) => Math.abs(z - streetZ) <= DISTRICT_STREETS.width * 0.5 + radius)) return false;
+  if (includeRoad && DISTRICT_STREETS.vertical.some((streetX) => Math.abs(x - streetX) <= DISTRICT_STREETS.width * 0.5 + radius)) return false;
   const res = resolveWorldObstacles(x, z, x, z, radius, { includeCrate: true });
   return !res.hit;
 }
@@ -579,10 +675,17 @@ export const COURSE = {
   building: MAIN_BUILDINGS[0],
 } as const;
 
-export function isBuildingDoorAutoOpen(b: BuildingDef, x: number, z: number, distThreshold = 3.8): boolean {
+export function isBuildingDoorAutoOpen(b: BuildingDef, x: number, z: number, distThreshold = BUILDING_DOOR_AUTO_OPEN_RADIUS): boolean {
   const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
   return Math.hypot(x - b.doorXCenter, z - doorZ) < distThreshold;
 }
+
+export const DISTRICT_STREET_LAMPS = DISTRICT_STREETS.horizontal.flatMap((streetZ) =>
+  [-46, -40, -6, 6, 40, 46].flatMap((x) => [
+    { x, z: streetZ - 3.45, rotY: 0 },
+    { x, z: streetZ + 3.45, rotY: Math.PI },
+  ])
+);
 
 export const STREET_LAMP_PLACEMENTS: readonly { x: number; z: number; rotY: number }[] = [
   { x: -14.6, z: 1.15, rotY: 0 },
@@ -595,11 +698,12 @@ export const STREET_LAMP_PLACEMENTS: readonly { x: number; z: number; rotY: numb
   { x: 1.8, z: 7.65, rotY: Math.PI },
   { x: 8.2, z: 7.65, rotY: Math.PI },
   { x: 16.0, z: 7.65, rotY: Math.PI },
+  ...DISTRICT_STREET_LAMPS,
 ];
 
 export function findBuildingAt(x: number, z: number, margin = 0): BuildingDef | null {
-  for (let i = 0; i < COURSE.buildings.length; i++) {
-    const b = COURSE.buildings[i];
+  for (let i = 0; i < ALL_BUILDING_DEFS.length; i++) {
+    const b = ALL_BUILDING_DEFS[i];
     if (!b.enterable) continue;
     if (
       x >= b.xMin + margin &&
@@ -828,6 +932,15 @@ export function getBaseGroundHeight(x: number, z: number): { height: number; sur
   if (inside) {
     return { height: 0.06, surface: inside.name };
   }
+
+  if (
+    DISTRICT_STREETS.horizontal.some((streetZ) => Math.abs(z - streetZ) <= DISTRICT_STREETS.width * 0.5) ||
+    DISTRICT_STREETS.vertical.some((streetX) => Math.abs(x - streetX) <= DISTRICT_STREETS.width * 0.5)
+  ) return { height: 0.025, surface: 'Obytná ulice' };
+  if (
+    DISTRICT_STREETS.horizontal.some((streetZ) => Math.abs(z - streetZ) <= DISTRICT_STREETS.width * 0.5 + DISTRICT_STREETS.sidewalkWidth + 0.1) ||
+    DISTRICT_STREETS.vertical.some((streetX) => Math.abs(x - streetX) <= DISTRICT_STREETS.width * 0.5 + DISTRICT_STREETS.sidewalkWidth + 0.1)
+  ) return { height: 0.08, surface: 'Chodník' };
 
   if (z >= COURSE.road.zMin && z <= COURSE.road.zMax) {
     for (let i = 0; i < COURSE.road.crosswalkXs.length; i++) {
@@ -1177,11 +1290,11 @@ export function stepLocomotion(
   state.leverAngle = damp(state.leverAngle, lever?.active ? 1 : 0, 8.0, dt);
   state.buttonPressedAmount = damp(state.buttonPressedAmount, btn?.active ? 1 : 0, 12.0, dt);
 
-  // Automatic proximity sliding double doors for ALL 7 enterable single-story buildings
+  // Automatic proximity sliding double doors for all enterable buildings in the city plan.
   let nearestDoorDist = Infinity;
   let nearestDoorName = 'Dveře';
-  for (let i = 0; i < COURSE.buildings.length; i++) {
-    const b = COURSE.buildings[i];
+  for (let i = 0; i < ALL_BUILDING_DEFS.length; i++) {
+    const b = ALL_BUILDING_DEFS[i];
     if (!b.enterable) continue;
     const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
     const d = Math.hypot(state.x - b.doorXCenter, state.z - doorZ);
@@ -1190,7 +1303,7 @@ export function stepLocomotion(
       nearestDoorName = b.name;
     }
   }
-  const doorShouldOpen = nearestDoorDist < 3.8;
+  const doorShouldOpen = nearestDoorDist < BUILDING_DOOR_AUTO_OPEN_RADIUS;
   const prevBuildingDoor = state.buildingDoorOpenAmount;
   state.buildingDoorOpenAmount = damp(state.buildingDoorOpenAmount, doorShouldOpen ? 1 : 0, 11.0, dt);
   if (prevBuildingDoor < 0.25 && state.buildingDoorOpenAmount >= 0.25) {
@@ -1512,7 +1625,7 @@ export function stepLocomotion(
     {
       includeCrate: !state.cubePickedUp,
       currentY: state.y,
-      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, state.x, state.z, 3.8),
+      allowOpenDoorFor: (b) => isBuildingDoorAutoOpen(b, state.x, state.z, BUILDING_DOOR_AUTO_OPEN_RADIUS),
     }
   );
   state.x = solved.x;

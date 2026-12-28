@@ -4,7 +4,7 @@
  * Pure TypeScript (zero Three.js/DOM imports) so everything is testable in Node.
  */
 
-import { COURSE, WORLD_PROP_BOXES } from './locomotion';
+import { COURSE, DISTRICT_PANELAKS, DISTRICT_STREETS, WORLD_PROP_BOXES } from './locomotion';
 import type { LivingWorldState } from './livingWorld';
 import { resolveOrientedBoxVsAabb, resolveOrientedBoxImpulse } from './physics';
 
@@ -191,16 +191,16 @@ export function getVehicleSpawnPose(spec: VehicleSpec): { x: number; z: number; 
 export const CITY_DRIVE_BOUNDS = {
   minX: -54,
   maxX: 54,
-  minZ: -25,
-  maxZ: 27,
+  minZ: -42,
+  maxZ: 42,
 } as const;
 
 export const CITY_RING_ROAD = {
   southZ: 4.4, // main avenue center
-  northZ: -21.0, // behind garages
-  westX: -36.0, // west boulevard
-  eastX: 36.0, // east boulevard
-  laneWidth: 6.4, // wide crisp driving lane
+  northZ: -29.5, // outer north residential street
+  westX: -34.0, // west residential street
+  eastX: 34.0, // east residential street
+  laneWidth: DISTRICT_STREETS.width,
 } as const;
 
 export interface RaceCheckpoint {
@@ -216,13 +216,13 @@ export interface RaceCheckpoint {
 export const CITY_RACE_CHECKPOINTS: readonly RaceCheckpoint[] = [
   { index: 0, x: 2.0, z: 4.4, yaw: 0, radius: 4.8, label: 'Start / Cíl' },
   { index: 1, x: 22.0, z: 4.4, yaw: 0, radius: 4.8, label: 'Východní rovinka' },
-  { index: 2, x: 36.0, z: -2.0, yaw: Math.PI * 0.5, radius: 5.4, label: 'Zatáčka u dodávky' },
-  { index: 3, x: 36.0, z: -15.5, yaw: Math.PI * 0.5, radius: 5.4, label: 'Severovýchodní oblouk' },
-  { index: 4, x: 21.0, z: -21.0, yaw: Math.PI, radius: 5.2, label: 'Za Panelákem B' },
-  { index: 5, x: 2.0, z: -21.0, yaw: Math.PI, radius: 5.2, label: 'Za garážemi' },
-  { index: 6, x: -20.0, z: -21.0, yaw: Math.PI, radius: 5.2, label: 'Severozápadní šikana' },
-  { index: 7, x: -36.0, z: -13.0, yaw: -Math.PI * 0.5, radius: 5.4, label: 'Západní bulvár' },
-  { index: 8, x: -36.0, z: 0.5, yaw: -Math.PI * 0.5, radius: 5.4, label: 'Nájezd k parku' },
+  { index: 2, x: 34.0, z: -2.0, yaw: Math.PI * 0.5, radius: 5.4, label: 'Zatáčka u dodávky' },
+  { index: 3, x: 34.0, z: -15.5, yaw: Math.PI * 0.5, radius: 5.4, label: 'Severovýchodní oblouk' },
+  { index: 4, x: 21.0, z: -29.5, yaw: Math.PI, radius: 5.2, label: 'Za Panelákem B' },
+  { index: 5, x: 2.0, z: -29.5, yaw: Math.PI, radius: 5.2, label: 'Za garážemi' },
+  { index: 6, x: -20.0, z: -29.5, yaw: Math.PI, radius: 5.2, label: 'Severozápadní šikana' },
+  { index: 7, x: -34.0, z: -13.0, yaw: -Math.PI * 0.5, radius: 5.4, label: 'Západní bulvár' },
+  { index: 8, x: -34.0, z: 0.5, yaw: -Math.PI * 0.5, radius: 5.4, label: 'Nájezd k parku' },
   { index: 9, x: -19.0, z: 4.4, yaw: 0, radius: 5.0, label: 'Cílová rovinka' },
 ];
 
@@ -519,6 +519,13 @@ export function createVehicleSystem(): VehicleSystemState {
 
 /** Determine whether (x,z) sits on asphalt road (main avenue OR ring loop), sidewalk, or grass. */
 export function sampleDriveSurface(x: number, z: number): 'asphalt' | 'sidewalk' | 'grass' {
+  const half = DISTRICT_STREETS.width * 0.5;
+  if (DISTRICT_STREETS.horizontal.some((streetZ) => Math.abs(z - streetZ) <= half)) return 'asphalt';
+  if (DISTRICT_STREETS.vertical.some((streetX) => Math.abs(x - streetX) <= half)) return 'asphalt';
+  if (
+    DISTRICT_STREETS.horizontal.some((streetZ) => Math.abs(z - streetZ) <= half + DISTRICT_STREETS.sidewalkWidth + 0.1) ||
+    DISTRICT_STREETS.vertical.some((streetX) => Math.abs(x - streetX) <= half + DISTRICT_STREETS.sidewalkWidth + 0.1)
+  ) return 'sidewalk';
   const mainRoadHalf = COURSE.road.width * 0.5 + 0.6;
   if (Math.abs(z - COURSE.road.centerZ) <= mainRoadHalf && Math.abs(x) <= 72) {
     return 'asphalt';
@@ -992,6 +999,13 @@ export function stepVehicleSystem(
       for (const b of COURSE.buildings) {
         const hit = resolveCarAabbPush(
           v, b.xMin, b.xMax, b.zMin, b.zMax, carHalfLength, carHalfWidth
+        );
+        collided ||= hit.collided;
+        maxImpact = Math.max(maxImpact, hit.impactSpeed);
+      }
+      for (const b of DISTRICT_PANELAKS) {
+        const hit = resolveCarAabbPush(
+          v, b.x - b.width * 0.5, b.x + b.width * 0.5, b.z - b.depth * 0.5, b.z + b.depth * 0.5, carHalfLength, carHalfWidth
         );
         collided ||= hit.collided;
         maxImpact = Math.max(maxImpact, hit.impactSpeed);

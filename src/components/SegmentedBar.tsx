@@ -4,7 +4,7 @@ interface SegmentedBarProps {
   value: number;
   max: number;
   segments?: number;
-  tone?: 'amber' | 'white' | 'green';
+  tone?: 'amber' | 'white' | 'green' | 'red' | 'blue';
   heightClass?: string;
 }
 
@@ -18,12 +18,13 @@ export const SegmentedBar: React.FC<SegmentedBarProps> = ({
   const safeMax = max > 0 ? max : 1;
   const clamped = Math.max(0, Math.min(1, value / safeMax));
   const filledCount = Math.round(clamped * segments);
-  const fillClass =
-    tone === 'white'
-      ? 'bg-[#e8e2d5]'
-      : tone === 'green'
-        ? 'bg-[#78d892]'
-        : 'bg-[#f2a22a]';
+  const fillClass = {
+    amber: 'bg-[#f2a22a]',
+    white: 'bg-[#e8e2d5]',
+    green: 'bg-[#78d892]',
+    red: 'bg-[#ef6350]',
+    blue: 'bg-[#65b7e8]',
+  }[tone];
 
   return (
     <span className="inline-flex items-center gap-[2px]" aria-hidden="true">
