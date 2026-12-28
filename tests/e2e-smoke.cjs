@@ -110,7 +110,7 @@ async function run() {
     assert.match(await page.title(), /Dokumentace.*Movement Animset Clone/);
 
     const docsSearch = page.getByRole('searchbox', { name: 'Hledat v dokumentaci' });
-    await docsSearch.fill('Unity');
+    await docsSearch.fill('Universal Render Pipeline');
     await page.locator('nav[aria-label="Obsah dokumentace"] a[href="#unity"]').waitFor({ state: 'visible' });
     assert.equal(
       await page.locator('nav[aria-label="Obsah dokumentace"] a[href="#controls"]').isVisible(),
