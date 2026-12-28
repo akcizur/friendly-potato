@@ -18,7 +18,10 @@ interface DrivableCarVisual {
   frontWheels: THREE.Group[]; // pivot group (rotation.y = steerAngle)
   spinWheels: THREE.Object3D[]; // mesh group (rotation.z = -wheelSpin)
   brakeLightMat: THREE.MeshStandardMaterial;
+  tailLightMat: THREE.MeshStandardMaterial;
+  reverseLightMat: THREE.MeshStandardMaterial;
   headlightMat: THREE.MeshStandardMaterial;
+  headlightSpots: THREE.SpotLight[];
   blinkerMat: THREE.MeshStandardMaterial;
   headlightPool: THREE.Mesh;
   headlightPoolMat: THREE.MeshBasicMaterial;
@@ -510,8 +513,10 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
     const paintMat = lp({ color: spec.bodyColor, roughness: 0.36, metalness: 0.28 });
     const stripeMat = lp({ color: spec.stripeColor, roughness: 0.38, metalness: 0.2 });
     const rimMat = lp({ color: spec.rimColor, roughness: 0.32, metalness: 0.72 });
-    const brakeLightMat = lp({ color: 0xff3b30, emissive: 0xcc1812, emissiveIntensity: 0.6, roughness: 0.2 });
-    const headlightMat = lp({ color: 0xfff8dc, emissive: 0xffd57f, emissiveIntensity: 1.5, roughness: 0.2 });
+    const brakeLightMat = lp({ color: 0xff4038, emissive: 0x9a0909, emissiveIntensity: 0.06, roughness: 0.24 });
+    const tailLightMat = lp({ color: 0xd52b32, emissive: 0x5c080d, emissiveIntensity: 0.08, roughness: 0.28 });
+    const reverseLightMat = lp({ color: 0xf0f5ff, emissive: 0x819bbd, emissiveIntensity: 0.02, roughness: 0.22 });
+    const headlightMat = lp({ color: 0xfff5dc, emissive: 0xffdca0, emissiveIntensity: 0.08, roughness: 0.2 });
     const blinkerMat = lp({ color: 0xffa629, emissive: 0xff8c00, emissiveIntensity: 0.0, roughness: 0.3 });
 
     const hl = spec.length * 0.5;
@@ -679,12 +684,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         );
         lamp.position.set(hl - 0.03, 0.83, side * 0.88);
         bodyGroup.add(lamp);
-        const tail = new THREE.Mesh(
-          tGeo(new THREE.BoxGeometry(0.10, 0.34, 0.18)),
-          brakeLightMat
-        );
-        tail.position.set(-hl - 0.02, 1.20, side * (hw - 0.06));
-        bodyGroup.add(tail);
       }
       const frontPlate = new THREE.Mesh(
         tGeo(new THREE.BoxGeometry(0.05, 0.12, 0.52)),
@@ -802,12 +801,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         mirror.position.set(hl * 0.31, 0.92, side * (hw + 0.09));
         bodyGroup.add(mirror);
 
-        const tailLamp = new THREE.Mesh(
-          tGeo(new THREE.BoxGeometry(0.10, 0.19, 0.22)),
-          brakeLightMat
-        );
-        tailLamp.position.set(-hl - 0.02, 0.60, side * (hw - 0.24));
-        bodyGroup.add(tailLamp);
       }
 
       if (spec.bodyStyle === 'skoda_105') {
@@ -888,6 +881,65 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         redLamp.position.set(0.205, 1.49, 0);
         bodyGroup.add(redLamp);
       }
+    }
+
+    // Rear lamp clusters: independent tail, brake, reverse and indicator lenses.
+    // Local -X is the rear because every vehicle uses local +X as its nose.
+    const rearLampY = isTruck ? 1.18 : 0.59;
+    const rearLampZ = isTruck ? hw - 0.06 : hw - 0.24;
+    for (const side of [-1, 1] as const) {
+      const housing = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.11, 0.32, 0.25)),
+        trimMat
+      );
+      housing.position.set(-hl - 0.025, rearLampY, side * rearLampZ);
+      bodyGroup.add(housing);
+
+      const tailLens = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.105, 0.19)),
+        tailLightMat
+      );
+      tailLens.position.set(-hl - 0.085, rearLampY + 0.095, side * rearLampZ);
+      bodyGroup.add(tailLens);
+
+      const brakeLens = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.075, 0.19)),
+        brakeLightMat
+      );
+      brakeLens.position.set(-hl - 0.088, rearLampY - 0.005, side * rearLampZ);
+      bodyGroup.add(brakeLens);
+
+      const reverseLens = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.075, 0.19)),
+        reverseLightMat
+      );
+      reverseLens.position.set(-hl - 0.088, rearLampY - 0.085, side * rearLampZ);
+      bodyGroup.add(reverseLens);
+
+      const rearIndicator = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.045, 0.15, 0.055)),
+        blinkerMat
+      );
+      rearIndicator.position.set(-hl - 0.09, rearLampY, side * (rearLampZ + Math.sign(side) * 0.10));
+      bodyGroup.add(rearIndicator);
+    }
+
+    // Real forward-facing spotlights illuminate the road and nearby geometry.
+    // The soft ground decal remains as a subtle period-style beam cue.
+    const headlightSpots: THREE.SpotLight[] = [];
+    const frontLampY = isTruck ? 0.83 : 0.61;
+    const frontLampZ = isTruck ? 0.88 : spec.bodyStyle === 'skoda_105' ? 0.48 : hw - 0.25;
+    const headlightRange = isTruck ? 38 : 27;
+    for (const side of [-1, 1] as const) {
+      const spot = new THREE.SpotLight(0xffedc8, 0, headlightRange, Math.PI / 7, 0.68, 1.5);
+      spot.position.set(hl + 0.12, frontLampY, side * frontLampZ);
+      spot.castShadow = false;
+      const target = new THREE.Object3D();
+      target.position.set(hl + headlightRange * 0.72, 0.04, side * frontLampZ * 1.55);
+      bodyGroup.add(spot);
+      bodyGroup.add(target);
+      spot.target = target;
+      headlightSpots.push(spot);
     }
 
     // Twin chrome exhausts + boost flames
@@ -982,7 +1034,10 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       frontWheels,
       spinWheels,
       brakeLightMat,
+      tailLightMat,
+      reverseLightMat,
       headlightMat,
+      headlightSpots,
       blinkerMat,
       headlightPool,
       headlightPoolMat,
@@ -1038,14 +1093,18 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         for (const fw of cv.frontWheels) fw.rotation.y = v.steerAngle;
         for (const sw of cv.spinWheels) sw.rotation.z = -v.wheelSpin;
 
-        // Dynamic lights
-        const brkOn = v.brake > 0.1 || v.handbrake;
-        cv.brakeLightMat.emissiveIntensity = brkOn ? 2.8 : v.headlights > 0 ? 0.72 : 0.12;
-        cv.headlightMat.emissiveIntensity = v.headlights === 2 ? 2.8 : v.headlights === 1 ? 1.5 : 0.08;
+        // Independent lamp states: headlights, running lamps, brake lamps and reverse lamps.
+        const brkOn = (v.brake > 0.1 && v.gear !== -1) || v.handbrake;
+        cv.brakeLightMat.emissiveIntensity = brkOn ? 3.4 : 0.025;
+        cv.tailLightMat.emissiveIntensity = v.headlights > 0 ? 0.95 : 0.025;
+        cv.reverseLightMat.emissiveIntensity = v.gear === -1 ? 3.0 : 0.015;
+        cv.headlightMat.emissiveIntensity = v.headlights === 2 ? 3.1 : v.headlights === 1 ? 1.7 : 0.025;
+        const beamIntensity = v.headlights === 2 ? 44 : v.headlights === 1 ? 20 : 0;
+        for (const spot of cv.headlightSpots) spot.intensity = beamIntensity;
         cv.headlightPool.visible = v.headlights > 0;
-        cv.headlightPoolMat.opacity = v.headlights === 2 ? 0.62 : 0.34;
+        cv.headlightPoolMat.opacity = v.headlights === 2 ? 0.46 : 0.24;
         const hazOn = (v.hazards && blinkOn) || (v.remoteSignalFlash > 0 && Math.floor(v.remoteSignalFlash * 10) % 2 === 0);
-        cv.blinkerMat.emissiveIntensity = hazOn ? 2.9 : 0.0;
+        cv.blinkerMat.emissiveIntensity = hazOn ? 3.0 : 0.015;
 
         // Alternating red/blue period police roof beacon on the VB service car.
         const beaconFlash = Math.floor(elapsed * 6) % 2;
