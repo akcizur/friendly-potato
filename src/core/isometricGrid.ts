@@ -24,7 +24,8 @@ export const ISO_PROJECTIONS: Record<IsoProjectionMode, IsoProjectionPreset> = {
 
 export const ISO_ORTHO_SIZE_MIN = 4;
 export const ISO_ORTHO_SIZE_MAX = 25;
-export const ISO_ORTHO_SIZE_DEFAULT = 7.8;
+/** Wider default framing shows the street block while keeping the player easy to read. */
+export const ISO_ORTHO_SIZE_DEFAULT = 10.8;
 export const ISO_MAP_PAN_LIMIT = 12;
 
 export type BuildItemKind = 'assembler' | 'belt' | 'pylon';

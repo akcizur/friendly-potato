@@ -90,7 +90,7 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
       data-size={settings.size}
     >
       <div
-        className={`max-w-[90vw] sm:max-w-[70vw] ${backdropClass}`}
+        className={`max-w-[94vw] border border-[#eee8dc]/20 px-5 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.38)] sm:max-w-[min(920px,82vw)] sm:px-7 sm:py-4 ${backdropClass}`}
       >
         <p
           className="film-subtitle-text"

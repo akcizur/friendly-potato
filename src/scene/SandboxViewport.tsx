@@ -336,6 +336,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   onCombatDamage,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const dialogueFocusRef = useRef<HTMLDivElement | null>(null);
   const [isoAngleIndex, setIsoAngleIndex] = useState<0 | 1 | 2 | 3>(0);
   const [cameraViewMode, setCameraViewMode] = useState<CameraViewMode>('iso');
   const [gpsWaypoint, setGpsWaypoint] = useState<{ x: number; z: number } | null>(null);
@@ -2991,7 +2992,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 particles.spawnBurst(evt.x, evt.y, evt.z, 8, color, 1.9, 0.45, 0.85, 2.2);
                 if (evt.text) {
                   showToastRef.current(evt.text);
-                  onSubtitleCueRef.current?.({ speaker: 'Sídliště', text: evt.text });
+                  const speakerName = nearLivingTargetRef.current?.label.split(' (')[0] ?? 'Sídliště';
+                  onSubtitleCueRef.current?.({ speaker: speakerName, text: evt.text });
                 }
               }
             }
@@ -3174,6 +3176,48 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         studioDrawerRef.current === 'none'
           ? fpwCamera
           : camera;
+      const dialogueAtmosphere = dialogueFocusRef.current;
+      const focusDialogueScene =
+        dialogueActiveRef.current &&
+        mode === 'playing' &&
+        !buildModeRef.current &&
+        studioDrawerRef.current === 'none';
+      if (dialogueAtmosphere) {
+        dialogueAtmosphere.style.opacity = focusDialogueScene ? '1' : '0';
+        if (focusDialogueScene) {
+          const focusPoints: Array<{ x: number; y: number }> = [];
+          const viewW = renderer.domElement.clientWidth || container?.clientWidth || 1280;
+          const viewH = renderer.domElement.clientHeight || container?.clientHeight || 720;
+          const addFocusPoint = (x: number, y: number, z: number) => {
+            _projVec.set(x, y, z).project(renderCamera);
+            if (_projVec.z < -1 || _projVec.z > 1) return;
+            focusPoints.push({
+              x: (_projVec.x * 0.5 + 0.5) * viewW,
+              y: (-_projVec.y * 0.5 + 0.5) * viewH,
+            });
+          };
+
+          if (cameraViewModeRef.current !== 'first' && vehicleSys.controlMode === 'foot') {
+            addFocusPoint(simRef.current.x, simRef.current.y + 1.05, simRef.current.z);
+          }
+          const speaker = nearLivingTargetRef.current;
+          if (speaker?.kind === 'npc') addFocusPoint(speaker.x, speaker.y - 0.55, speaker.z);
+          if (focusPoints.length === 0) {
+            focusPoints.push({ x: viewW * 0.5, y: viewH * 0.48 });
+          }
+
+          const centerX = focusPoints.reduce((sum, point) => sum + point.x, 0) / focusPoints.length;
+          const centerY = focusPoints.reduce((sum, point) => sum + point.y, 0) / focusPoints.length;
+          const separationX = focusPoints.length > 1 ? Math.abs(focusPoints[0].x - focusPoints[1].x) * 0.5 : 0;
+          const separationY = focusPoints.length > 1 ? Math.abs(focusPoints[0].y - focusPoints[1].y) * 0.5 : 0;
+          const radiusX = Math.min(viewW * 0.48, (separationX + Math.max(100, viewW * 0.075)) / 0.68);
+          const radiusY = Math.min(viewH * 0.48, (separationY + Math.max(120, viewH * 0.095)) / 0.68);
+          dialogueAtmosphere.style.setProperty('--dialog-focus-x', `${centerX.toFixed(1)}px`);
+          dialogueAtmosphere.style.setProperty('--dialog-focus-y', `${centerY.toFixed(1)}px`);
+          dialogueAtmosphere.style.setProperty('--dialog-focus-rx', `${radiusX.toFixed(1)}px`);
+          dialogueAtmosphere.style.setProperty('--dialog-focus-ry', `${radiusY.toFixed(1)}px`);
+        }
+      }
       if (postPipeline) {
         const focusDistance =
           renderCamera === camera
@@ -3356,6 +3400,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   return (
     <div className="fixed inset-0 h-screen w-screen overflow-hidden bg-[#11100e]">
       <div ref={mountRef} className="h-full w-full touch-none" />
+      <div
+        ref={dialogueFocusRef}
+        aria-hidden="true"
+        className="dialogue-atmosphere pointer-events-none absolute inset-0 z-[5] opacity-0 transition-opacity duration-300"
+      />
 
       {contextLost && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#0d0c0a]/95 text-[#eee8dc]">

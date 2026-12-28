@@ -304,7 +304,7 @@ export interface SubtitleSettings {
 export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
   enabled: true,
   size: 'L',
-  backdrop: 'subtle',
+  backdrop: 'on',
   karaoke: false,
 };
 
