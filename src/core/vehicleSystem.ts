@@ -858,7 +858,7 @@ export function stepVehicleSystem(
     const conditionScale = 0.68 + 0.32 * (v.condition / 100);
     if (vLong < -0.5 && brk > 0.1) {
       v.gear = -1;
-    } else if (Math.abs(vLong) < 0.8 && brk > 0.15 && thr < 0.05) {
+    } else if (Math.abs(vLong) < 0.25 && brk > 0.15 && thr < 0.05) {
       v.gear = -1;
     } else if (vLong >= -0.3) {
       const absKmh = Math.max(0, vLong * 3.6);
