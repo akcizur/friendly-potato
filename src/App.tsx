@@ -1972,7 +1972,7 @@ export default function App() {
             <div className="flex flex-col gap-2 border-t border-[#ebe4d6]/20 pt-4 text-xs">
               <button
                 type="button"
-                onClick={handleTogglePause}
+                onClick={() => setGameMode('playing')}
                 className="keycap-red flex w-full items-center justify-between px-3.5 py-2.5 text-left"
               >
                 <span>pokračovat.exe</span>
