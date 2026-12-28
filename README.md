@@ -57,7 +57,7 @@ Pokud port 3000 již používá běžící instance projektu, otevřete její ex
 | build | Produkční sestavení Vite do adresáře dist. |
 | preview | Lokální náhled produkčního sestavení. |
 
-GitHub Actions workflow v **.github/workflows/ci.yml** spouští na push do main, pull requestu do main a ručně instalaci zamčených závislostí, TypeScript kontrolu, testy a produkční build. Po úspěšném ověření změn ve větvi main následuje samostatný job, který publikuje adresář dist na GitHub Pages. Produkční Vite base je nastaven na **/friendly-potato/**.
+GitHub Actions workflow v **.github/workflows/ci.yml** spouští na push do main, pull requestu do main a ručně instalaci zamčených závislostí, TypeScript kontrolu, core testy, produkční build a Playwright Chromium smoke test nad produkčním náhledem. Browser test ověřuje načtení WebGL2 scény, hlavní nástroje, paletu příkazů, start hry, pauzu, dokumentaci, mobilní layout a same-origin požadavky. Po úspěšném ověření následuje deployment job, který publikuje dist na GitHub Pages. Produkční Vite base je nastaven na **/friendly-potato/**.
 
 ## Výchozí ovládání
 
