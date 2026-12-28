@@ -1545,7 +1545,7 @@ export default function App() {
               <span
                 className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
                 title="Aktivní vstupní zařízení"
-                aria-label={\`Aktivní zařízení: \${glyphs.deviceLabel}\`}
+                aria-label={'Aktivní zařízení: ' + glyphs.deviceLabel}
               >
                 {shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}
               </span>
@@ -1601,7 +1601,7 @@ export default function App() {
                       onFocus={() => setMenuIndex(item.idx)}
                       onClick={item.onClick}
                       {...(item.dataAttr ?? {})}
-                      className={\`crt-menu-option flex min-h-[42px] w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(11px,1.35vw,15px)] tracking-[0.08em] transition-colors duration-100 sm:min-h-[46px] sm:px-5 \${active ? 'nc-selected' : ''}\`}
+                      className={'crt-menu-option flex min-h-[42px] w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(11px,1.35vw,15px)] tracking-[0.08em] transition-colors duration-100 sm:min-h-[46px] sm:px-5 ' + (active ? 'nc-selected' : '')}
                     >
                       <span className="w-4 shrink-0 text-center">{active ? '›' : ''}</span>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
