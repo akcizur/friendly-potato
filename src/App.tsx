@@ -1385,28 +1385,28 @@ export default function App() {
   }> = [
     {
       idx: 0,
-      label: 'hrát.exe',
+      label: 'SPUSTIT HRU',
       tag: '--START->',
       dataAttr: { 'data-start': 'true' },
       onClick: () => handleStartMode('game'),
     },
     {
       idx: 1,
-      label: 'stavba.exe',
+      label: 'REŽIM STAVBY',
       tag: '--BUILD->',
       dataAttr: { 'data-start-build': 'true' },
       onClick: () => handleStartMode('build'),
     },
     ...MENU_DRAWER_TABS.map((tab, i) => ({
       idx: i + 2,
-      label: tab.dosName,
+      label: tab.label.toUpperCase(),
       tag: tab.tag,
       dataAttr: { 'data-menu-tab': tab.id },
       onClick: () => handleOpenMenuDrawer(tab.id),
     })),
     {
       idx: 8,
-      label: downloading ? 'balím.zip' : 'export.bat',
+      label: downloading ? 'PŘIPRAVUJI ZIP…' : 'EXPORT ZIP',
       tag: '--ZIP-->',
       onClick: () => void handleDownloadZip(),
       disabled: downloading,
@@ -1524,160 +1524,129 @@ export default function App() {
         }}
       />
 
-      {/* MAIN MENU — Refined warm-obsidian Czech DOS / Norton Commander console + sculpted keycaps */}
+      {/* VHS / CRT TERMINAL MAIN MENU */}
       {gameMode === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
-          {menuDrawer === 'none' && (
-            <div aria-hidden="true" className="crt-scrim pointer-events-none absolute inset-y-0 left-0 w-[min(600px,78vw)]" />
-          )}
+        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col overflow-y-auto bg-[#030503] text-[#e9f2e7]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(30,48,31,0.12),transparent_68%)]"
+          />
 
-          {/* Top Utility Keycaps */}
-          <div className="relative z-10 flex items-center justify-end gap-2 px-5 pt-5 sm:px-8 sm:pt-6">
-            <div
-              className="keycap pointer-events-auto inline-flex h-9 items-center px-3 text-[11px] tabular-nums whitespace-nowrap"
-              title="Aktivní vstupní zařízení (přepíná se automaticky)"
-              aria-label={`Aktivní zařízení: ${glyphs.deviceLabel}`}
-            >
-              {shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}
+          {/* Compact terminal controls */}
+          <div className="relative z-10 flex items-start justify-between gap-4 px-5 pt-5 sm:px-8 sm:pt-7">
+            <div className="font-mono text-[9px] leading-relaxed tracking-[0.18em] text-[#9cae9a] sm:text-[10px]">
+              <div>FRIENDLY POTATO · SYSTEM TERMINAL</div>
+              <div className="mt-0.5 text-[#e5f1e2]">
+                SYSTEM STATUS: {sceneReady ? 'READY' : 'INITIALIZING'}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setCommandPaletteOpen(true)}
-              aria-label="Otevřít paletu příkazů"
-              className="keycap pointer-events-auto inline-flex h-9 items-center px-3 text-[11px] whitespace-nowrap"
-            >
-              CTRL+K
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
-              className={`pointer-events-auto inline-flex h-9 items-center px-3.5 text-[11px] whitespace-nowrap ${
-                muted ? 'keycap-red' : 'keycap'
-              }`}
-            >
-              {muted ? 'SFX OFF' : 'SFX ON'}
-            </button>
+
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+              <span
+                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
+                title="Aktivní vstupní zařízení"
+                aria-label={\`Aktivní zařízení: \${glyphs.deviceLabel}\`}
+              >
+                {shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                aria-label="Otevřít paletu příkazů"
+                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
+              >
+                CTRL+K
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
+                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
+              >
+                {muted ? 'SFX OFF' : 'SFX ON'}
+              </button>
+            </div>
           </div>
 
-          {menuDrawer === 'none' && (
-            <div className="relative z-10 flex flex-1 flex-col justify-between px-5 pb-5 sm:px-8 sm:pb-6">
-              {/* Left-anchored refined industrial wireframe console */}
-              <div data-pixel-ui="main-menu" className="nc-window pointer-events-auto relative my-auto w-full max-w-[404px]">
-                {/* Inline amber header mark & live clock seated cleanly on top hairline */}
-                <span className="absolute -top-[10px] left-4 bg-[#161411] px-2 text-[11px] font-bold tracking-[0.14em] text-[#f2a22a]">
-                  SÍDLIŠTĚ
-                </span>
-                <span className="absolute -top-[10px] right-4 bg-[#161411] px-2 text-[12px] font-semibold tracking-wider text-[#fcf9f2] tabular-nums">
-                  {liveClock.time}
-                </span>
-
-                {/* Two-column directory navigation */}
-                <nav
-                  className="grid grid-cols-[1.48fr_0.92fr] border-b border-[#ebe4d6]/25 pt-3.5"
-                  aria-label="Hlavní menu"
-                >
-                  <div className="flex flex-col border-r border-[#ebe4d6]/16 px-2.5 pb-3.5 pt-1">
-                    {menuEntries.map((item) => {
-                      const active = menuIndex === item.idx;
-                      return (
-                        <button
-                          key={item.idx}
-                          type="button"
-                          disabled={item.disabled}
-                          onMouseEnter={() => setMenuIndex(item.idx)}
-                          onClick={item.onClick}
-                          {...(item.dataAttr ?? {})}
-                          className={`flex h-[31px] w-full items-center px-2.5 text-left text-[13px] whitespace-nowrap transition-colors duration-100 disabled:opacity-50 ${
-                            active
-                              ? 'nc-selected'
-                              : 'text-[#eee8dc] hover:bg-[#f2a22a]/14 hover:text-[#fcf9f2]'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex flex-col px-2.5 pb-3.5 pt-1 text-[11.5px]">
-                    {menuEntries.map((item) => {
-                      const active = menuIndex === item.idx;
-                      return (
-                        <button
-                          key={`tag_${item.idx}`}
-                          type="button"
-                          tabIndex={-1}
-                          disabled={item.disabled}
-                          onMouseEnter={() => setMenuIndex(item.idx)}
-                          onClick={item.onClick}
-                          className={`flex h-[31px] w-full items-center justify-center whitespace-nowrap tracking-wide transition-colors duration-100 ${
-                            active ? 'text-[#f2a22a] font-bold' : 'text-[#8e877a] hover:text-[#eee8dc]'
-                          }`}
-                        >
-                          {item.tag}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </nav>
-
-                {/* Status summary with clean LED segmented meters */}
-                <div className="space-y-2 border-b border-[#ebe4d6]/25 px-4 py-3.5 text-[12.5px] leading-snug">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[#a69f92]">Systém</span>
-                    <span className="font-semibold tracking-wide text-[#fcf9f2]">MOVEMENT-RIG v2</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 tabular-nums">
-                    <span className="text-[#a69f92]">Uptime</span>
-                    <span className="text-[#eee8dc]">{formatTime(hud.courseTimer)}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <span className="text-[#eee8dc]">Úkoly</span>
-                    <SegmentedBar value={hud.completedCount} max={hud.totalStations} segments={14} tone="amber" />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[#eee8dc]">Seznam</span>
-                    <SegmentedBar value={checklistDone} max={9} segments={14} tone="white" />
-                  </div>
-                  <div className="mt-2.5 border-t border-[#ebe4d6]/12 pt-2.5 space-y-1 text-[11.5px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#a69f92]">Vstup</span>
-                      <span className="text-[#fcf9f2]">{glyphs.deviceLabel}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#a69f92]">Režim</span>
-                      <span className="text-[#fcf9f2]">
-                        {hud.isIndoor ? 'FPW Interiér' : 'ISO 3D + Stavba'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#a69f92]">Zvuk</span>
-                      <span className={muted ? 'font-semibold text-[#ef6350]' : 'font-semibold text-[#78d892]'}>
-                        {muted ? 'Ztlumený' : 'Aktivní'}
-                      </span>
-                    </div>
-                  </div>
+          {/* Main terminal content */}
+          <div className="relative z-10 mx-auto flex min-h-0 w-full flex-1 items-center px-5 py-8 sm:px-8 sm:py-10">
+            <section
+              data-pixel-ui="main-menu"
+              className="pointer-events-auto mx-auto w-full max-w-[800px] font-mono"
+              aria-label="Hlavní menu"
+            >
+              <header className="mb-7">
+                <div className="crt-phosphor-title text-[clamp(20px,3.2vw,34px)] font-bold leading-tight tracking-[0.04em]">
+                  &gt; VHS://MENU.EXE
                 </div>
-
-                {/* Bottom DOS path + inline date */}
-                <div className="px-4 pb-4.5 pt-3 text-[11.5px] tracking-wide text-[#dcd5c8] tabular-nums">
-                  <span>{dosPath}</span>
-                  <span className="crt-cursor ml-1.5" aria-hidden="true" />
+                <div className="mt-2 text-[9px] tracking-[0.2em] text-[#8e9b89] sm:text-[10px]">
+                  FRIENDLY POTATO / INTERACTIVE BUILD {liveClock.time}
                 </div>
+              </header>
 
-                <span className="absolute -bottom-[10px] left-1/2 -translate-x-1/2 bg-[#0f0e0c] px-2.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-[#dcd5c8] tabular-nums">
-                  {liveClock.date}
-                </span>
+              <div className="mb-5 text-center text-[10px] tracking-[0.22em] text-[#dce8d9] crt-phosphor-soft sm:text-xs">
+                ───────────── MENU ─────────────
               </div>
 
-              {/* Compact Keycap Hint Strip */}
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="nc-panel px-3 py-1.5 text-[#eee8dc]">{glyphs.hintMenu}</span>
-                <span className="keycap-red px-3 py-1.5 text-[10px]">ENTER</span>
+              <nav className="space-y-1.5" aria-label="Hlavní menu">
+                {menuEntries.map((item) => {
+                  const active = menuIndex === item.idx;
+                  return (
+                    <button
+                      key={item.idx}
+                      type="button"
+                      disabled={item.disabled}
+                      aria-current={active ? 'true' : undefined}
+                      onMouseEnter={() => setMenuIndex(item.idx)}
+                      onFocus={() => setMenuIndex(item.idx)}
+                      onClick={item.onClick}
+                      {...(item.dataAttr ?? {})}
+                      className={\`crt-menu-option flex min-h-[42px] w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(11px,1.35vw,15px)] tracking-[0.08em] transition-colors duration-100 sm:min-h-[46px] sm:px-5 \${active ? 'nc-selected' : ''}\`}
+                    >
+                      <span className="w-4 shrink-0 text-center">{active ? '›' : ''}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className="shrink-0 text-[9px] tracking-wider opacity-65">
+                        {item.disabled ? 'WAIT' : item.tag.replace(/[<>]/g, '')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="mt-4 text-center text-[9px] tracking-[0.12em] text-[#aeb9aa] crt-phosphor-soft sm:text-[10px]">
+                SELECT: [↑] [↓] KEY&nbsp; | &nbsp;SET: [ENTER] KEY&nbsp; | &nbsp;BACK: [ESC] KEY
               </div>
-            </div>
-          )}
+
+              <div
+                data-pixel-ui="terminal-log"
+                className="crt-terminal-log mt-6 min-h-[144px] px-3 py-3 text-[10px] leading-[1.8] sm:px-4 sm:py-3.5 sm:text-[12px]"
+                role="log"
+                aria-live="polite"
+                aria-label="Systémové zprávy"
+              >
+                <div>SCENE INITIALIZATION: <span>{sceneReady ? 'OK' : 'WAIT'}</span></div>
+                <div>
+                  INPUT DEVICE: {glyphs.deviceLabel.toUpperCase()} · AUDIO: {muted ? 'OFF' : 'ON'}
+                </div>
+                <div>
+                  WORLD STATE: {hud.isIndoor ? 'INTERIOR' : 'EXTERIOR'} · TASKS: {hud.completedCount}/{hud.totalStations}
+                </div>
+                <div className="mt-3 text-[#dce8d9]">Napiš HELP pro seznam příkazů.</div>
+              </div>
+
+              <div className="mt-7 flex items-center justify-between gap-4 text-[10px] tracking-[0.12em] text-[#dce8d9] sm:text-xs">
+                <span className="crt-phosphor-soft">
+                  C:\VHS&gt;<span className="crt-cursor ml-1.5" aria-hidden="true" />
+                </span>
+                <span className="text-right text-[#8e9b89]">{liveClock.date}</span>
+              </div>
+              <div className="mt-2 text-[8px] tracking-[0.16em] text-[#788276] sm:text-[9px]">
+                HISTORY: [↑] [↓] IN LINE · ESC = MENU
+              </div>
+            </section>
+          </div>
+
+          <div aria-hidden="true" className="crt-screen-edge pointer-events-none fixed bottom-[4.5%] left-0 right-0 z-10" />
         </div>
       )}
 
