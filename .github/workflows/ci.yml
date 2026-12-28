@@ -38,6 +38,36 @@ jobs:
       - name: Production build
         run: bun run build
 
+      - name: Install Chromium for browser tests
+        run: npx --yes --package=playwright@1.66.1 playwright install --with-deps chromium
+
+      - name: Start production preview
+        run: |
+          bun run preview -- --host 127.0.0.1 --port 4173 > /tmp/friendly-potato-preview.log 2>&1 &
+          echo $! > /tmp/friendly-potato-preview.pid
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:4173/friendly-potato/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/friendly-potato-preview.log
+          exit 1
+
+      - name: Run production browser end-to-end tests
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173/friendly-potato
+        run: |
+          npx --yes --package=playwright@1.66.1 -c 'PLAYWRIGHT_NODE_MODULES="$(dirname "$(dirname "$(readlink -f "$(command -v playwright)")")")"; NODE_PATH="$PLAYWRIGHT_NODE_MODULES" node tests/e2e-smoke.cjs'
+
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-diagnostics
+          path: /tmp/friendly-potato-e2e/
+          if-no-files-found: ignore
+
 
   deploy:
     name: Deploy GitHub Pages
