@@ -87,7 +87,7 @@ Vybraná nastavení, přemapování ovládání, inventář, statistiky a dalš�
 - **build** vytváří produkční sestavení Vite v adresáři dist.
 - **preview** lokálně servíruje vytvořený produkční build.
 
-GitHub Actions workflow v **.github/workflows/ci.yml** spouští při pushi do main, při pull requestu do main a ručně tyto kroky: instalaci zamčených závislostí, TypeScript kontrolu, testy a produkční build.
+GitHub Actions workflow v **.github/workflows/ci.yml** spouští při pushi do main, při pull requestu do main a ručně tyto kroky: instalaci zamčených závislostí, TypeScript kontrolu, testy a produkční build. Po úspěšném ověření push změny do main navazuje deployment job, který publikuje dist na GitHub Pages. Pull requesty pouze ověřují sestavení a nenasazují.
 
 ## Přesnost a rozsah tvrzení
 
