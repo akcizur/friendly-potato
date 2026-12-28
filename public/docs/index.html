@@ -154,7 +154,7 @@ bun run preview</pre>
         <p>Na postavě je třeba ověřit Animator a CharacterController, přiřadit Humanoid Avatar a animační klipy, vytvořit Animator Controller a přidat potřebné podpůrné komponenty. Kamera vyžaduje nastavený target.</p>
         <div class="note"><strong>URP:</strong> generovaný UrpMotionBlurAdapter používá Universal Render Pipeline. Manifest aktuálně neuvádí URP jako závislost. V projektu bez URP adaptér odeberte nebo doplňte odpovídající Unity balíček.</div>
         <p>Generovaný MovementController používá klasické Unity Input API. Projekt používající pouze nový Input System musí nastavit kompatibilní Active Input Handling nebo ovladač upravit. V exportovaném C# skriptu je podřep na C, zatímco webová aplikace používá desktopově G.</p>
-        <p>Podrobný postup a seznam souborů jsou v <a href="../../docs/UNITY-EXPORT.md">technické příručce Unity exportu</a>.</p>
+        <p>Podrobný postup a seznam souborů jsou v <a href="https://github.com/akcizur/friendly-potato/blob/main/docs/UNITY-EXPORT.md">technické příručce Unity exportu</a>.</p>
       </section>
 
       <section class="doc" id="storage"><h2>12 / Ukládání dat</h2><p>Vybraná nastavení a herní data se ukládají do localStorage aktuálního prohlížeče. Nejde o serverové úložiště ani synchronizaci mezi zařízeními. Smazání dat webu nebo omezení úložiště může lokálně uložené hodnoty odstranit.</p></section>
@@ -178,7 +178,7 @@ bun run preview</pre>
           <tr><td><code>src/core/</code></td><td>Pohyb, fyzika, vstupy, inventář, vozidla, živý svět a data.</td></tr><tr><td><code>src/scene/</code></td><td>Three.js runtime, geometrie, rig, materiály, audio a post-processing.</td></tr>
           <tr><td><code>src/dialogue/</code></td><td>Časová osa a export titulků.</td></tr><tr><td><code>public/</code></td><td>Statické soubory kopírované do produkčního sestavení.</td></tr>
         </tbody></table>
-        <p>Další podrobnosti a doporučení pro změny jsou v <a href="../../docs/ARCHITEKTURA.md">architektonické dokumentaci</a>.</p>
+        <p>Další podrobnosti a doporučení pro změny jsou v <a href="https://github.com/akcizur/friendly-potato/blob/main/docs/ARCHITEKTURA.md">architektonické dokumentaci</a>.</p>
       </section>
 
       <section class="doc" id="limits"><h2>15 / Rozsah a přesnost</h2>
