@@ -77,7 +77,7 @@ Výchozí indexy tlačítek podle standardního rozhraní Gamepad API:
 | Pauza | 9 |
 | Reset kamery | 11 |
 
-Analogové osy slouží pro směrový vstup, rozhlížení nebo práci s kamerou podle aktivního režimu. Konkrétní popisky se mohou lišit podle výrobce a profilu ovladače. Pokud hra zobrazí jiný profil, ověřte mapování v nastavení.
+Tlačítka 4 a 5 (LB/RB, L1/R1 nebo L/R) otáčejí kameru po 90°. Tlačítko 9 (Menu, Options nebo +) slouží k pauze, nikoli k přepínání kamery. Tlačítko 8 slouží ke ztlumení zvuku. Analogové osy slouží pro směrový vstup, rozhlížení nebo práci s kamerou podle aktivního režimu. Konkrétní popisky se mohou lišit podle výrobce a profilu ovladače. Pokud hra zobrazí jiný profil, ověřte mapování v nastavení.
 
 ## Dotykové ovládání
 
