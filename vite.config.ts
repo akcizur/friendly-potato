@@ -7,6 +7,8 @@ import { defineConfig } from 'vite';
 const rootDir = import.meta.dirname;
 
 export default defineConfig(() => ({
+  // GitHub Pages serves this project from /friendly-potato/, not the domain root.
+  base: '/friendly-potato/',
   plugins: [
     react(),
     tailwindcss(),
