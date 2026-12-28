@@ -860,7 +860,7 @@ export function stepVehicleSystem(
       v.gear = -1;
     } else if (Math.abs(vLong) < 0.25 && brk > 0.15 && thr < 0.05) {
       v.gear = -1;
-    } else if (vLong >= -0.3) {
+    } else if (vLong >= -0.3 && !(v.gear === -1 && brk > 0.1 && thr < 0.05)) {
       const absKmh = Math.max(0, vLong * 3.6);
       const gearThresholds = [0, 32, 62, 95, 128];
       let nextG = 1;
