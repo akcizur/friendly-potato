@@ -192,7 +192,7 @@ export function getInputGlyphs(device: InputDevice, profile: GamepadProfile): In
         confirm: '✕',
         back: '○',
         hintGameplay:
-          'LS pohyb (plný tah běh) · L2 běh · ✕ skok · △ podřep · □ interakce · ○ úder · R2 kryt · L1/R1 úhel · Options přepnout kameru · R3 reset',
+          'LS pohyb (plný tah běh) · L2 běh · ✕ skok · △ podřep · □ interakce · ○ úder · R2 kryt · L1/R1 kamera 90° · Options pauza · R3 reset',
         hintBuild: 'LS posun · RS zoom · L1/R1 kamera 90° · ✕ potvrdit · Options menu',
         hintMenu: '↑↓ / LS vybrat · ✕ potvrdit · Options spustit · L1/R1 nástroje · ○ zpět',
       };
@@ -216,7 +216,7 @@ export function getInputGlyphs(device: InputDevice, profile: GamepadProfile): In
         confirm: 'B',
         back: 'A',
         hintGameplay:
-          'LS pohyb (plný tah běh) · ZL běh · B skok · X podřep · Y interakce · A úder · ZR kryt · L/R úhel · + přepnout kameru · R3 reset',
+          'LS pohyb (plný tah běh) · ZL běh · B skok · X podřep · Y interakce · A úder · ZR kryt · L/R kamera 90° · + pauza · R3 reset',
         hintBuild: 'LS posun · RS zoom · L/R kamera 90° · B potvrdit · + menu',
         hintMenu: '↑↓ / LS vybrat · B potvrdit · + spustit · L/R nástroje · A zpět',
       };
@@ -240,7 +240,7 @@ export function getInputGlyphs(device: InputDevice, profile: GamepadProfile): In
       confirm: 'A',
       back: 'B',
       hintGameplay:
-        'LS pohyb (plný tah běh) · LT běh · A skok · Y podřep · X interakce · B úder · RT kryt · LB/RB úhel · Start přepnout kameru · R3 reset',
+        'LS pohyb (plný tah běh) · LT běh · A skok · Y podřep · X interakce · B úder · RT kryt · LB/RB kamera 90° · Menu pauza · R3 reset',
       hintBuild: 'LS posun · RS zoom · LB/RB kamera 90° · A potvrdit · Menu pauza',
       hintMenu: '↑↓ / LS vybrat · A potvrdit · Menu spustit · LB/RB nástroje · B zpět',
     };
