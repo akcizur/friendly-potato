@@ -57,7 +57,7 @@ Pokud port 3000 již používá běžící instance projektu, otevřete její ex
 | build | Produkční sestavení Vite do adresáře dist. |
 | preview | Lokální náhled produkčního sestavení. |
 
-GitHub Actions workflow v **.github/workflows/ci.yml** spouští na push do main, pull requestu do main a ručně instalaci zamčených závislostí, TypeScript kontrolu, testy a produkční build.
+GitHub Actions workflow v **.github/workflows/ci.yml** spouští na push do main, pull requestu do main a ručně instalaci zamčených závislostí, TypeScript kontrolu, testy a produkční build. Po úspěšném ověření změn ve větvi main následuje samostatný job, který publikuje adresář dist na GitHub Pages. Produkční Vite base je nastaven na **/friendly-potato/**.
 
 ## Výchozí ovládání
 
@@ -114,4 +114,4 @@ Vybraná nastavení a uživatelská data jsou ukládána do localStorage aktuál
 
 ## Poznámka k publikaci dokumentace
 
-Webová stránka dokumentace je připravena v **public/docs/index.html** a Vite ji kopíruje do produkčního adresáře dist/docs. Její dostupnost na veřejné URL závisí na tom, zda nasazovací proces publikuje právě tento Vite build. V kontrolovaném CI workflow je ověření buildu, nikoli samostatný krok deploy na GitHub Pages.
+Webová stránka dokumentace je připravena v **public/docs/index.html** a Vite ji kopíruje do produkčního adresáře dist/docs. Workflow **.github/workflows/ci.yml** po úspěšném ověření buildu publikuje dist na GitHub Pages. Dostupnost nasazení závisí také na nastavení repozitáře Settings → Pages → Build and deployment → GitHub Actions.
