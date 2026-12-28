@@ -95,7 +95,8 @@ async function run() {
       null,
       { timeout: 5000 }
     );
-    await page.getByText('pokračovat.exe').click();
+    const pauseDialog = page.getByRole('dialog', { name: 'Pauza' });
+    await pauseDialog.locator('button').first().click();
     await page.waitForFunction(
       () => document.querySelector('[data-game-mode="playing"]') !== null,
       null,
