@@ -91,7 +91,7 @@ Workflow **.github/workflows/ci.yml** se spouští při:
 
 V jobu verify se používá ubuntu-latest a Bun 1.4.3. Následuje instalace zamčených závislostí, TypeScript kontrola, testy a produkční build.
 
-Tento workflow ověřuje sestavení. V aktuálně kontrolovaném souboru není krok nasazení na GitHub Pages; nasazovací proces je třeba ověřit samostatně v nastavení hostingu nebo v externím deployment workflow.
+Po úspěšném jobu verify se při pushi do main spustí job deploy: znovu sestaví aplikaci, nahraje dist jako Pages artifact a publikuje jej pomocí GitHub Pages Actions. Pull requesty nasazení nespouštějí. Vite používá base cestu /friendly-potato/ odpovídající projektové URL.
 
 ## Zásady změn
 
