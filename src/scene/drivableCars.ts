@@ -23,8 +23,6 @@ interface DrivableCarVisual {
   headlightMat: THREE.MeshStandardMaterial;
   headlightSpots: THREE.SpotLight[];
   blinkerMat: THREE.MeshStandardMaterial;
-  headlightPool: THREE.Mesh;
-  headlightPoolMat: THREE.MeshBasicMaterial;
   boostFlameL: THREE.Mesh;
   boostFlameR: THREE.Mesh;
   beaconRing: THREE.Mesh;
@@ -70,30 +68,6 @@ function makeChamferBox(w: number, h: number, d: number, bevel = 0.018): THREE.E
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
   return geo;
-}
-
-function makeHeadlightBeamTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createLinearGradient(0, 64, 128, 64);
-  g.addColorStop(0.0, 'rgba(255, 240, 195, 0.72)');
-  g.addColorStop(0.35, 'rgba(255, 224, 150, 0.34)');
-  g.addColorStop(0.75, 'rgba(255, 200, 120, 0.08)');
-  g.addColorStop(1.0, 'rgba(255, 200, 120, 0.0)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(0, 40);
-  ctx.lineTo(128, 2);
-  ctx.lineTo(128, 126);
-  ctx.lineTo(0, 88);
-  ctx.closePath();
-  ctx.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 function makeCheckerTexture(): THREE.CanvasTexture {
@@ -333,11 +307,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       depthWrite: false,
     })
   );
-
-  const beamTex = makeHeadlightBeamTexture();
-  textures.push(beamTex);
-  const beamGeo = tGeo(new THREE.PlaneGeometry(5.6, 2.7));
-  beamGeo.rotateX(-Math.PI / 2);
 
   // --- 1. Expanded City Ring Road connecting main avenue into full drivable loop ---
   const roadGroup = new THREE.Group();
@@ -958,23 +927,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       bodyGroup.add(pipe);
     }
 
-    // Ground headlight beam pool
-    const headlightPoolMat = tMat(
-      new THREE.MeshBasicMaterial({
-        map: beamTex,
-        transparent: true,
-        opacity: 0.45,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-      })
-    );
-    const headlightPool = new THREE.Mesh(beamGeo, headlightPoolMat);
-    headlightPool.position.set(hl + 2.8, 0.042, 0);
-    g.add(headlightPool);
-
     // Subtle remote-paired ground beacon ring (only when paired/inactive on foot)
     const beaconMat = tMat(
       new THREE.MeshBasicMaterial({
@@ -1039,8 +991,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
       headlightMat,
       headlightSpots,
       blinkerMat,
-      headlightPool,
-      headlightPoolMat,
       boostFlameL,
       boostFlameR,
       beaconRing,
@@ -1101,8 +1051,6 @@ export function createDrivableCarsVisuals(initial: VehicleSystemState): Drivable
         cv.headlightMat.emissiveIntensity = v.headlights === 2 ? 3.1 : v.headlights === 1 ? 1.7 : 0.025;
         const beamIntensity = v.headlights === 2 ? 44 : v.headlights === 1 ? 20 : 0;
         for (const spot of cv.headlightSpots) spot.intensity = beamIntensity;
-        cv.headlightPool.visible = v.headlights > 0;
-        cv.headlightPoolMat.opacity = v.headlights === 2 ? 0.46 : 0.24;
         const hazOn = (v.hazards && blinkOn) || (v.remoteSignalFlash > 0 && Math.floor(v.remoteSignalFlash * 10) % 2 === 0);
         cv.blinkerMat.emissiveIntensity = hazOn ? 3.0 : 0.015;
 
