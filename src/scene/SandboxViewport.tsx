@@ -3470,10 +3470,15 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         })}
       </div>
 
-      {/* Top-Left Refined Warm-Obsidian Telemetry HUD */}
+      {/* Compact VHS / CRT terminal telemetry HUD */}
       {showGameplayHud && (
         <div data-pixel-ui="world-hud" className="pointer-events-none absolute top-3.5 left-3.5 z-20 flex flex-col gap-1.5">
           <div className="nc-window relative min-w-[274px] max-w-[324px] font-mono text-[11px] leading-snug">
+            <div className="flex items-center justify-between gap-3 border-b border-[#ebe4d6]/22 px-3 py-1.5 text-[9px] font-bold tracking-[0.16em] text-[#dce8d9]">
+              <span>HUD://PLAYER.SYS</span>
+              <span className="text-[#8e9b89]">{buildMode ? 'BUILD MODE' : 'LIVE FEED'}</span>
+            </div>
+
             {/* Inline timer on top hairline */}
             <span className="absolute -top-[9px] right-3 bg-[#161411] px-1.5 text-[11px] font-semibold text-[#fcf9f2] tabular-nums">
               {formatTime(hud.courseTimer)}
