@@ -95,8 +95,6 @@ async function run() {
       null,
       { timeout: 5000 }
     );
-    // The app intentionally debounces duplicate pause inputs for 220 ms.
-    await page.waitForTimeout(250);
     const pauseDialog = page.getByRole('dialog', { name: 'Pauza' });
     await pauseDialog.locator('button').first().click();
     await page.waitForFunction(
