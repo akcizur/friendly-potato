@@ -101,3 +101,22 @@ test('getInputGlyphs returns distinct labels for kbm, gamepad profiles, and touc
   assert.equal(getInputGlyphs('gamepad', 'nintendo').interactShort, 'Y');
   assert.equal(getInputGlyphs('touch', 'generic').deviceLabel, 'Dotyk');
 });
+
+
+test('gamepad hints match the actual pause and camera button mappings', () => {
+  const playStation = getInputGlyphs('gamepad', 'playstation').hintGameplay;
+  const nintendo = getInputGlyphs('gamepad', 'nintendo').hintGameplay;
+  const xbox = getInputGlyphs('gamepad', 'xbox').hintGameplay;
+
+  assert.match(playStation, /L1\/R1 kamera 90°/);
+  assert.match(playStation, /Options pauza/);
+  assert.doesNotMatch(playStation, /Options přepnout kameru/);
+
+  assert.match(nintendo, /L\/R kamera 90°/);
+  assert.match(nintendo, /\+ pauza/);
+  assert.doesNotMatch(nintendo, /\+ přepnout kameru/);
+
+  assert.match(xbox, /LB\/RB kamera 90°/);
+  assert.match(xbox, /Menu pauza/);
+  assert.doesNotMatch(xbox, /Start přepnout kameru/);
+});
