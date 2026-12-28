@@ -89,7 +89,7 @@ Workflow **.github/workflows/ci.yml** se spouští při:
 - pull requestu cíleném na main,
 - ručním spuštění workflow_dispatch.
 
-V jobu verify se používá ubuntu-latest a Bun 1.4.3. Následuje instalace zamčených závislostí, TypeScript kontrola, testy a produkční build.
+V jobu verify se používá ubuntu-latest a Bun 1.4.3. Následuje instalace zamčených závislostí, TypeScript kontrola, core testy a produkční build. Na produkčním preview následně běží Playwright 1.66.1 v Chromium: testuje nasazenou base cestu, vytvoření WebGL2 kontextu, navigaci do Nastavení, paletu příkazů, spuštění herního režimu, pauzu a pokračování, dokumentační stránku, její vyhledávání a mobilní horizontální overflow. Při chybě workflow ukládá screenshot a diagnostický JSON jako artefakt.
 
 Po úspěšném jobu verify se při pushi do main spustí job deploy: znovu sestaví aplikaci, nahraje dist jako Pages artifact a publikuje jej pomocí GitHub Pages Actions. Pull requesty nasazení nespouštějí. Vite používá base cestu /friendly-potato/ odpovídající projektové URL.
 
