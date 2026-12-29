@@ -1,12 +1,12 @@
 # Android APK
 
-Projekt lze sestavit jako samostatnou instalovatelnou Android aplikaci. Nativní obal používá Capacitor 9; samotné UI, Three.js scéna a logika zůstávají sdílené s webovou verzí.
+Projekt lze sestavit jako samostatnou instalovatelnou Android aplikaci. Nativní obal používá Capacitor 8.7.2; samotné UI, Three.js scéna a logika zůstávají sdílené s webovou verzí.
 
 ## Identita aplikace
 
 - Název: **Movement Animset**
 - Android application ID: `com.akcizur.movementanimset`
-- Minimální Android: **Android 8.0 (API 26)** podle podpory Capacitor 9.
+- Minimální Android: **Android 7.0 (API 24)** podle podpory Capacitor 8.7.2.
 - Výstup: debug APK podepsané automatickým debug klíčem Android Gradle Pluginu.
 - Obsah webové aplikace se balí lokálně do APK; aplikace nepotřebuje pro otevření hlavního rozhraní GitHub Pages.
 
@@ -21,14 +21,14 @@ Artifact je uchováván 30 dní. Každý push do `main` vytvoří nový build; b
 
 ## Lokální sestavení
 
-Vyžaduje Node.js 24, Bun 1.4.3, JDK 21 a Android SDK s Android API 37.
+Vyžaduje Node.js 22, Bun 1.4.3, JDK 21 a Android SDK s Android API 36.
 
 ```bash
 bun install --frozen-lockfile
 bun run lint
 bun run test
 CAPACITOR_BUILD=true bun run build
-npm install --no-save --no-package-lock @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1
+npm install --no-save --no-package-lock @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
 npx cap add android
 npx cap sync android
 cd android

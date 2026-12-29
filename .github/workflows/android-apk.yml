@@ -21,10 +21,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Set up Node.js (Capacitor 9)
+      - name: Set up Node.js (Capacitor 8)
         uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: 22
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -45,7 +45,7 @@ jobs:
       - name: Install Android API 37
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Cache Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -60,7 +60,7 @@ jobs:
           CAPACITOR_BUILD=true bun run build
 
       - name: Install pinned Capacitor toolchain
-        run: npm install --no-save --no-package-lock @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1
+        run: npm install --no-save --no-package-lock @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
 
       - name: Generate Android project
         run: npx --no-install cap add android
