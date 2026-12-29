@@ -16,22 +16,20 @@ import type {
   MovementConfig,
 } from './types';
 
-// The playable district spans roughly 6× the original compact block.
-export const WORLD_BOUND_X = 54.0;
-export const WORLD_BOUND_Z = 42.0;
+// Playable district: 216 × 168 m (4× the previous surface area).
+export const WORLD_BOUND_X = 108.0;
+export const WORLD_BOUND_Z = 84.0;
 
-/** Secondary neighborhood streets shared by rendering, walking and vehicle surface sampling. */
+/** Shared street network for rendering, pedestrian movement, collision and traffic AI. */
 export const DISTRICT_STREETS = {
-  // The inner pair leaves clear front and rear access around the original shops.
-  // Outer roads sit just beyond the north/south residential parcels.
-  horizontal: [-29.5, -19, 21, 29] as const,
-  vertical: [-34, -26, 26, 34] as const,
+  horizontal: [-72, -54, -29.5, -19, 21, 29, 54, 72] as const,
+  vertical: [-94, -74, -34, -26, 26, 34, 74, 94] as const,
   width: 4.2,
   sidewalkWidth: 1.8,
 } as const;
 
 export const MAIN_ROAD_CENTER_Z = 4.4;
-export const MAIN_ROAD_CROSSWALK_XS = [-34, -26, -6, 6, 26, 34] as const;
+export const MAIN_ROAD_CROSSWALK_XS = [-94, -74, -34, -26, -6, 6, 26, 34, 74, 94] as const;
 
 export interface DistrictTrafficRoute {
   id: string;
@@ -45,25 +43,59 @@ export interface DistrictTrafficRoute {
   crossings: readonly number[];
 }
 
-/** Four east/west streets and four north/south connectors, all two-way. */
-export const DISTRICT_TRAFFIC_ROUTES: readonly DistrictTrafficRoute[] = [
-  { id: 'residential_north', axis: 'x', center: DISTRICT_STREETS.horizontal[0], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
-  { id: 'residential_north_inner', axis: 'x', center: DISTRICT_STREETS.horizontal[1], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
-  { id: 'residential_south_inner', axis: 'x', center: DISTRICT_STREETS.horizontal[2], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
-  { id: 'residential_south', axis: 'x', center: DISTRICT_STREETS.horizontal[3], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
-  { id: 'residential_west_outer', axis: 'z', center: DISTRICT_STREETS.vertical[0], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
-  { id: 'residential_west_inner', axis: 'z', center: DISTRICT_STREETS.vertical[1], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
-  { id: 'residential_east_inner', axis: 'z', center: DISTRICT_STREETS.vertical[2], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
-  { id: 'residential_east_outer', axis: 'z', center: DISTRICT_STREETS.vertical[3], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
+/** Connected two-way traffic graph. Legacy road IDs stay stable for existing NPC/traffic routines. */
+const HORIZONTAL_ROUTE_IDS = [
+  'residential_north_far_outer',
+  'residential_north_outer',
+  'residential_north',
+  'residential_north_inner',
+  'residential_south_inner',
+  'residential_south',
+  'residential_south_outer',
+  'residential_south_far_outer',
 ] as const;
+
+const VERTICAL_ROUTE_IDS = [
+  'residential_west_far_outer',
+  'residential_west_mid_outer',
+  'residential_west_outer',
+  'residential_west_inner',
+  'residential_east_inner',
+  'residential_east_outer',
+  'residential_east_mid_outer',
+  'residential_east_far_outer',
+] as const;
+
+export const DISTRICT_TRAFFIC_ROUTES: readonly DistrictTrafficRoute[] = [
+  ...DISTRICT_STREETS.horizontal.map((center, index) => ({
+    id: HORIZONTAL_ROUTE_IDS[index],
+    axis: 'x' as const,
+    center,
+    min: -WORLD_BOUND_X + 2,
+    max: WORLD_BOUND_X - 2,
+    positiveLaneOffset: 0.8,
+    negativeLaneOffset: -0.8,
+    crossings: DISTRICT_STREETS.vertical,
+  })),
+  ...DISTRICT_STREETS.vertical.map((center, index) => ({
+    id: VERTICAL_ROUTE_IDS[index],
+    axis: 'z' as const,
+    center,
+    min: -WORLD_BOUND_Z + 2,
+    max: WORLD_BOUND_Z - 2,
+    positiveLaneOffset: 0.8,
+    negativeLaneOffset: -0.8,
+    crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z],
+  })),
+];
 
 /** Lamps on sidewalks, kept clear of carriageways and junctions. */
 export const DISTRICT_STREET_LAMPS = [
-  ...DISTRICT_STREETS.horizontal.flatMap((streetZ) => [-18, 18].flatMap((x) => [
+  ...DISTRICT_STREETS.horizontal.flatMap((streetZ) => [-60, 60].flatMap((x) => [
     { x, z: streetZ - 3.1, rotY: 0 },
     { x, z: streetZ + 3.1, rotY: Math.PI },
   ])),
-  ...DISTRICT_STREETS.vertical.flatMap((streetX) => [-10, 13].flatMap((z) => [
+  ...DISTRICT_STREETS.vertical.flatMap((streetX) => [-40, 40].flatMap((z) => [
     { x: streetX - 3.1, z, rotY: Math.PI / 2 },
     { x: streetX + 3.1, z, rotY: -Math.PI / 2 },
   ])),
@@ -117,7 +149,48 @@ export const DISTRICT_GARAGES = Array.from({ length: 4 }, (_, index) => ({
   height: 2.65,
 }));
 
-export type BuildingKind = 'panelak' | 'potraviny' | 'pekarna' | 'lekarna';
+export type BuildingKind =
+  | 'panelak'
+  | 'potraviny'
+  | 'pekarna'
+  | 'lekarna'
+  | 'rodinny_dum'
+  | 'obchod'
+  | 'skola'
+  | 'ordinace'
+  | 'kancelare'
+  | 'dilna'
+  | 'garazovy_blok'
+  | 'hala';
+
+export interface DistrictCityBuilding {
+  id: string;
+  name: string;
+  kind: Exclude<BuildingKind, 'panelak' | 'potraviny' | 'pekarna' | 'lekarna'>;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  floors: number;
+  color: number;
+  seed: number;
+}
+
+/** Additional districts: detached homes, school, local services, retail and light industry. */
+export const DISTRICT_CITY_BUILDINGS: readonly DistrictCityBuilding[] = [
+  { id: 'dum_severozapad', name: 'Rodinný dům 01', kind: 'rodinny_dum', x: -84, z: -63, width: 8, depth: 8, floors: 2, color: 0xd9c8b3, seed: 211 },
+  { id: 'administrativa_sever', name: 'Administrativa', kind: 'kancelare', x: -45, z: -63, width: 12, depth: 8, floors: 3, color: 0xaebfc4, seed: 223 },
+  { id: 'skola_sever', name: 'Základní škola', kind: 'skola', x: 0, z: -63, width: 18, depth: 8, floors: 2, color: 0xd4c4a4, seed: 227 },
+  { id: 'obchod_sever', name: 'Obchodní dům', kind: 'obchod', x: 50, z: -63, width: 14, depth: 8, floors: 1, color: 0xc9d2c8, seed: 229 },
+  { id: 'garaze_sever', name: 'Garážový blok', kind: 'garazovy_blok', x: 84, z: -63, width: 9, depth: 8, floors: 1, color: 0xa8afb4, seed: 233 },
+  { id: 'dilna_jih', name: 'Městská dílna', kind: 'dilna', x: -84, z: 63, width: 10, depth: 8, floors: 1, color: 0xb6b8ae, seed: 239 },
+  { id: 'dum_jih', name: 'Rodinný dům 02', kind: 'rodinny_dum', x: -45, z: 63, width: 10, depth: 8, floors: 2, color: 0xc8b6a3, seed: 241 },
+  { id: 'ordinace_jih', name: 'Zdravotní ordinace', kind: 'ordinace', x: 0, z: 63, width: 12, depth: 8, floors: 2, color: 0xc5d7cf, seed: 251 },
+  { id: 'kancelare_jih', name: 'Administrativní budova', kind: 'kancelare', x: 50, z: 63, width: 12, depth: 8, floors: 3, color: 0xb7c4c9, seed: 257 },
+  { id: 'dum_vychod', name: 'Rodinný dům 03', kind: 'rodinny_dum', x: 84, z: 63, width: 8, depth: 8, floors: 2, color: 0xd2c6b5, seed: 263 },
+  { id: 'obchod_zapad', name: 'Sousedský obchod', kind: 'obchod', x: -84, z: -9, width: 8, depth: 8, floors: 1, color: 0xc8d3c4, seed: 269 },
+  { id: 'servis_vychod', name: 'Servisní centrum', kind: 'dilna', x: 84, z: -9, width: 8, depth: 8, floors: 1, color: 0xb9bec1, seed: 271 },
+];
 
 export interface BuildingObstacle {
   xMin: number;
@@ -326,7 +399,29 @@ export const DISTRICT_BUILDING_DEFS: BuildingDef[] = DISTRICT_PANELAKS.map((buil
   };
 });
 
-export const ALL_BUILDING_DEFS: readonly BuildingDef[] = [...MAIN_BUILDINGS, ...DISTRICT_BUILDING_DEFS];
+export const DISTRICT_CITY_BUILDING_DEFS: BuildingDef[] = DISTRICT_CITY_BUILDINGS.map((building) => ({
+  id: building.id,
+  name: building.name,
+  kind: building.kind,
+  xMin: building.x - building.width * 0.5,
+  xMax: building.x + building.width * 0.5,
+  zMin: building.z - building.depth * 0.5,
+  zMax: building.z + building.depth * 0.5,
+  wallThickness: 0.3,
+  height: building.floors * 2.7 + (building.kind === 'rodinny_dum' ? 2.1 : 0.5),
+  enterable: false,
+  doorSide: 'south',
+  doorXCenter: building.x,
+  doorOpeningHalfWidth: 0,
+  doorHeight: 0,
+  interiorObstacles: [],
+}));
+
+export const ALL_BUILDING_DEFS: readonly BuildingDef[] = [
+  ...MAIN_BUILDINGS,
+  ...DISTRICT_BUILDING_DEFS,
+  ...DISTRICT_CITY_BUILDING_DEFS,
+];
 
 /** Shared sensor radius so NPC collision, the player controller and door animation agree. */
 export const BUILDING_DOOR_AUTO_OPEN_RADIUS = 4.2;
@@ -969,6 +1064,13 @@ export function getBaseGroundHeight(x: number, z: number): { height: number; sur
   const inside = findBuildingAt(x, z, 0);
   if (inside) {
     return { height: 0.06, surface: inside.name };
+  }
+  const staticBuilding = DISTRICT_CITY_BUILDINGS.find((building) =>
+    Math.abs(x - building.x) <= building.width * 0.5 &&
+    Math.abs(z - building.z) <= building.depth * 0.5
+  );
+  if (staticBuilding) {
+    return { height: 0.06, surface: staticBuilding.name };
   }
 
   if (
