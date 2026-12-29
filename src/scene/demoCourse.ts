@@ -1290,6 +1290,99 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     addBox(0.65, 0.42, 0.65, b.x - b.width * 0.25, buildingH + 0.48, b.z - b.depth * 0.2, tPal.steelDark, false, true);
   }
 
+  // Additional city fabric: distinct building typologies in the new outer districts.
+  // These structures have matching solid colliders in DISTRICT_CITY_BUILDING_DEFS.
+  const cityWindowMats = [
+    lp({ color: 0x344653, roughness: 0.3, metalness: 0.2 }, 0.14),
+    lp({ color: 0x6d8791, roughness: 0.28, metalness: 0.18 }, 0.16),
+    lp({ color: 0xf3d49a, emissive: 0xf3b65e, emissiveIntensity: 0.48, roughness: 0.32 }, 0.12),
+  ];
+  const cityRoofMat = lp({ color: 0x505962, roughness: 0.88, metalness: 0.06 }, 0.05);
+  const cityBaseMat = lp({ color: 0x686b69, roughness: 0.91, metalness: 0.02 }, 0.05);
+  const cityAccentMats = [
+    lp({ color: 0x8b9b8e, roughness: 0.78 }, 0.08),
+    lp({ color: 0xb87951, roughness: 0.78 }, 0.1),
+    lp({ color: 0x668d9a, roughness: 0.7 }, 0.12),
+  ];
+
+  for (const building of DISTRICT_CITY_BUILDINGS) {
+    const { x, z, width, depth, floors, kind, color, seed } = building;
+    const floorHeight = 2.7;
+    const bodyHeight = floors * floorHeight;
+    const frontZ = z + depth * 0.5 + 0.045;
+    const wallMat = lp({ color, roughness: 0.9, metalness: 0.015 }, 0.07);
+    const accentMat = cityAccentMats[seed % cityAccentMats.length];
+    const isFamilyHome = kind === 'rodinny_dum';
+    const isGarage = kind === 'garazovy_blok';
+    const isIndustrial = kind === 'dilna' || kind === 'hala';
+
+    addBox(width, bodyHeight, depth, x, bodyHeight * 0.5, z, wallMat, true, true);
+    addBox(width + 0.3, 0.22, depth + 0.3, x, 0.11, z, cityBaseMat, true, true);
+
+    if (isFamilyHome) {
+      // Two visible sloped roof planes and a ridge make the detached houses read differently from paneláky.
+      const roofLeft = addBox(width + 0.5, 0.2, depth * 0.72, x, bodyHeight + 0.95, z - depth * 0.22, cityRoofMat, true, true);
+      roofLeft.rotation.x = -0.62;
+      const roofRight = addBox(width + 0.5, 0.2, depth * 0.72, x, bodyHeight + 0.95, z + depth * 0.22, cityRoofMat, true, true);
+      roofRight.rotation.x = 0.62;
+      addBox(width + 0.58, 0.16, 0.22, x, bodyHeight + 1.65, z, cityRoofMat, true, true);
+      addBox(0.58, 0.95, 0.58, x + width * 0.23, bodyHeight + 0.58, z - depth * 0.12, cityBaseMat, true, true);
+    } else {
+      addBox(width + 0.42, 0.28, depth + 0.42, x, bodyHeight + 0.14, z, cityRoofMat, true, true);
+      if (kind === 'skola' || kind === 'kancelare' || kind === 'ordinace') {
+        // Flat-roof civic buildings receive a small rooftop plant room.
+        addBox(Math.min(3.2, width * 0.28), 0.9, Math.min(2.6, depth * 0.34), x - width * 0.22, bodyHeight + 0.72, z - depth * 0.12, cityBaseMat, true, true);
+      }
+    }
+
+    // Front elevation: windows are laid out by floor and by the actual building width.
+    const columns = Math.max(2, Math.floor(width / (kind === 'skola' ? 2.8 : 2.35)));
+    const windowWidth = Math.min(1.35, (width - 1.4) / columns * 0.58);
+    for (let floor = 0; floor < floors; floor++) {
+      const windowY = 0.95 + floor * floorHeight;
+      for (let column = 0; column < columns; column++) {
+        const windowX = x - width * 0.39 + (column / Math.max(1, columns - 1)) * width * 0.78;
+        const lit = ((seed + floor * 11 + column * 7) % 6) === 0;
+        const windowMat = lit ? cityWindowMats[2] : cityWindowMats[(floor + column) % 2];
+        if (!isGarage && !isIndustrial) {
+          addBox(windowWidth, 1.15, 0.075, windowX, windowY, frontZ, windowMat, false, false);
+          addBox(windowWidth + 0.08, 0.08, 0.12, windowX, windowY - 0.62, frontZ + 0.025, cityBaseMat, false, false);
+        } else if (isIndustrial && floor === 0 && column % 2 === 0) {
+          addBox(windowWidth * 0.82, 0.62, 0.075, windowX, 1.65, frontZ, cityWindowMats[0], false, false);
+        }
+      }
+    }
+
+    if (isGarage) {
+      const doorCount = 3;
+      for (let door = 0; door < doorCount; door++) {
+        const doorX = x - width * 0.31 + door * width * 0.31;
+        addBox(width * 0.24, 2.15, 0.09, doorX, 1.12, frontZ + 0.04, cityWindowMats[0], false, false);
+        for (let rib = 0; rib < 5; rib++) {
+          addBox(width * 0.22, 0.035, 0.11, doorX, 0.35 + rib * 0.36, frontZ + 0.095, cityBaseMat, false, false);
+        }
+      }
+    } else {
+      // Distinct entry portal, shallow canopy and façade marker for public-facing buildings.
+      addBox(1.15, 2.15, 0.1, x, 1.12, frontZ + 0.055, cityWindowMats[0], false, false);
+      addBox(2.0, 0.16, 0.95, x, 2.28, frontZ + 0.42, cityBaseMat, true, true);
+      if (kind !== 'rodinny_dum') {
+        addBox(Math.max(2.0, width * 0.55), 0.46, 0.09, x, bodyHeight * 0.72, frontZ + 0.06, accentMat, false, false);
+      }
+    }
+
+    if (kind === 'skola') {
+      // School wing and a modest front entrance canopy.
+      addBox(width * 0.72, 0.16, 1.35, x, 2.48, frontZ + 0.66, accentMat, true, true);
+      addBox(0.18, 2.6, 0.18, x - width * 0.39, 1.3, frontZ + 0.62, cityBaseMat, true, true);
+      addBox(0.18, 2.6, 0.18, x + width * 0.39, 1.3, frontZ + 0.62, cityBaseMat, true, true);
+    }
+    if (isIndustrial) {
+      addBox(width * 0.4, 2.5, 0.1, x, 1.28, frontZ + 0.06, cityBaseMat, false, false);
+      addBox(0.65, 0.55, 0.65, x + width * 0.28, bodyHeight + 0.6, z - depth * 0.2, tPal.steelGalv, false, true);
+    }
+  }
+
   // --- 6. Full 360° Realistic Surrounding Czech Town Horizon Skyline ---
   const horizonTown = buildHorizonTown(townRes, tPal);
   group.add(horizonTown);
