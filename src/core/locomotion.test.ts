@@ -6,6 +6,8 @@ import {
   COURSE,
   DISTRICT_PANELAKS,
   DISTRICT_BUILDING_DEFS,
+  DISTRICT_CITY_BUILDINGS,
+  DISTRICT_CITY_BUILDING_DEFS,
   DISTRICT_GARAGES,
   DISTRICT_PARKED_CARS,
   DISTRICT_PARKING_LOTS,
@@ -85,7 +87,29 @@ test('sampleGround detects road, crosswalks, sidewalks, shops, panel house, and 
   assert.equal(sampleGround(-1.5, 12.5).surface, 'Lékárna');
 });
 
-test('expanded residential blocks have ten collidable paneláky and shared street surfaces', () => {
+test('expanded city has a four-times-larger playable area and a connected mixed-use street grid', () => {
+  assert.equal(WORLD_BOUND_X, 108);
+  assert.equal(WORLD_BOUND_Z, 84);
+  assert.equal(DISTRICT_STREETS.horizontal.length, 8);
+  assert.equal(DISTRICT_STREETS.vertical.length, 8);
+  assert.equal(DISTRICT_TRAFFIC_ROUTES.length, 16);
+  assert.equal(DISTRICT_CITY_BUILDINGS.length, 12);
+  assert.equal(DISTRICT_CITY_BUILDING_DEFS.length, 12);
+  assert.deepEqual(
+    new Set(DISTRICT_CITY_BUILDINGS.map((building) => building.kind)),
+    new Set(['rodinny_dum', 'kancelare', 'skola', 'obchod', 'garazovy_blok', 'dilna', 'ordinace'])
+  );
+  for (const building of DISTRICT_CITY_BUILDINGS) {
+    const def = DISTRICT_CITY_BUILDING_DEFS.find((candidate) => candidate.id === building.id)!;
+    assert.equal(def.enterable, false, 'outer city buildings use solid perimeter collision until interiors are authored');
+    assert.equal(
+      resolveWorldObstacles(building.x, building.z, building.x, building.z, 0.3).hit,
+      true,
+      `${building.name} blocks the player instead of being decorative scenery`
+    );
+    assert.equal(sampleGround(building.x, building.z).surface, building.name);
+  }
+
   assert.equal(DISTRICT_PANELAKS.length, 10);
   assert.ok(DISTRICT_PANELAKS.every((building) => building.floors >= 4));
   assert.equal(DISTRICT_RECYCLING_STATIONS.length, 6);
