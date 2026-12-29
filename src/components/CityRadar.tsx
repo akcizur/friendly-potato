@@ -142,7 +142,9 @@ export const CityRadar: React.FC<CityRadarProps> = ({
             {ALL_BUILDING_DEFS.map((building) => {
               const topLeft = pointOnMap(building.xMin, building.zMin, playerX, playerZ);
               const bottomRight = pointOnMap(building.xMax, building.zMax, playerX, playerZ);
-              const isShop = building.kind !== 'panelak';
+              const isResidential = building.kind === 'panelak' || building.kind === 'rodinny_dum';
+              const isCommercial = ['potraviny', 'pekarna', 'lekarna', 'obchod'].includes(building.kind);
+              const buildingFill = isResidential ? '#829390' : isCommercial ? '#c08e53' : '#748ea0';
               const doorZ = building.doorSide === 'south' ? building.zMax : building.zMin;
               const door = pointOnMap(building.doorXCenter, doorZ, playerX, playerZ);
               return (
@@ -153,7 +155,7 @@ export const CityRadar: React.FC<CityRadarProps> = ({
                     width={Math.max(3, bottomRight.x - topLeft.x)}
                     height={Math.max(3, bottomRight.y - topLeft.y)}
                     rx="2"
-                    fill={isShop ? '#c08e53' : '#829390'}
+                    fill={buildingFill}
                     stroke="#d7dfd8"
                     strokeWidth="1"
                     opacity="0.92"
