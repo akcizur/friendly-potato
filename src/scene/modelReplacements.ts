@@ -48,7 +48,8 @@ export function replaceTownModels(root: THREE.Group): () => void {
   const loader = new GLTFLoader();
 
   for (const replacement of REPLACEMENTS) {
-    const url = `/models/${encodeURIComponent(replacement.filename)}`;
+    // Respect Vite's configured base path so GitHub Pages project sites load public GLBs correctly.
+    const url = `${import.meta.env.BASE_URL}models/${encodeURIComponent(replacement.filename)}`;
     loader.load(url, ({ scene: source }) => {
       if (cancelled) return;
       const targets: THREE.Object3D[] = [];
