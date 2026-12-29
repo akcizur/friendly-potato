@@ -2126,7 +2126,9 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         const bounce = car.bouncePhase && car.bouncePhase > 0 ? Math.abs(Math.sin(car.bouncePhase * 2.2)) * 0.08 : 0;
         const idleVib = car.speed > 0.25 ? Math.sin(t * 24 + i * 1.7) * 0.004 : 0;
         v.root.position.set(car.x, (car.y ?? 0.025) + bounce, car.z);
-        v.root.rotation.y = car.dir === 1 ? 0 : Math.PI;
+        v.root.rotation.y = car.routeAxis === 'z'
+          ? (car.dir === 1 ? -Math.PI / 2 : Math.PI / 2)
+          : (car.dir === 1 ? 0 : Math.PI);
         v.bodyGroup.position.y = idleVib;
         v.bodyGroup.rotation.z = car.pitch ?? (car.braking && car.speed > 0.3 ? -0.028 : 0);
         for (let w = 0; w < v.wheels.length; w++) {
