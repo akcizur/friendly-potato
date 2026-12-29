@@ -91,7 +91,7 @@ export const DISTRICT_TREES = [
 
 export const DISTRICT_RECYCLING_STATIONS = [
   { x: -38, z: -32.4 }, { x: 0, z: -32.4 }, { x: 39, z: -32.4 },
-  { x: -38, z: 32.35 }, { x: 0, z: 32.35 }, { x: 39, z: 32.35 },
+  { x: -38, z: 31.75 }, { x: 0, z: 31.75 }, { x: 39, z: 31.75 },
 ] as const;
 
 /** Off-street parking pockets and static vehicles shared by scene, collision and GPS. */

@@ -20,7 +20,7 @@ Auta zatím na křižovatkách neodbočují a síť nepoužívá semaforový cyk
 
 Deset procedurálních panelových domů má čtyři až pět podlaží, širší půdorys, rytmus oken na obou hlavních fasádách, balkony, vstupní portály, střechy a funkční automatické dveře. Poloha vstupní fasády se odvozuje od nejbližší obytné ulice. Dva domy, které původně zasahovaly do hlavní komunikace, byly přesunuty do volného bloku.
 
-Dvě parkovací kapsy mimo vozovky obsahují čtyři zaparkovaná auta. Parkovací plochy jsou zakreslené v GPS a mají odpovídající výšku povrchu i fyzické kolize vozidel. Čtyři původní garáže, šest recyklačních stanovišť, stromy, lavičky, koše, pouliční lampy a autobusová zastávka zůstávají součástí společného městského prostředí.
+Dvě parkovací kapsy mimo vozovky obsahují čtyři zaparkovaná auta. Parkovací plochy jsou zakreslené v GPS a mají odpovídající výšku povrchu i fyzické kolize vozidel. Čtyři původní garáže, šest recyklačních stanovišť, stromy, lavičky, koše, pouliční lampy a autobusová zastávka zůstávají součástí společného městského prostředí. Stromy a kontejnery mají samostatnou kontrolu odstupu od všech půdorysů budov a vstupních ploch; krajní jižní kontejnery jsou odsazené od základových přesahů paneláků.
 
 ## Živý svět a každodenní chování
 
@@ -31,6 +31,10 @@ Dvě parkovací kapsy mimo vozovky obsahují čtyři zaparkovaná auta. Parkovac
 Komponenta `src/components/CityRadar.tsx` vykresluje severem nahoru orientovanou kruhovou mapu o poloměru 40 m. Hráč je vždy uprostřed, šipka ukazuje jeho natočení. GPS přebírá ulice, přechody, budovy, dveře, garáže, parkovací kapsy, zaparkovaná auta, stromy a recyklační místa ze stejných dat jako 3D scéna. Průběžně doplňuje polohy NPC a jedoucích vozidel.
 
 Kliknutí do kruhu nastaví bod zájmu a ukáže přímou vzdálenost; nejde o automatickou navigaci ani autopilota. Souřadnice X/Z jsou zobrazené v metrech.
+
+## Seed světa a CRT nabídka
+
+Hlavní menu používá rozhraní CRT-09 s volbami Start World, Load Seed, Traffic, Living NPC, Options a Exit. Seed se ukládá v prohlížeči a znovu inicializuje deterministickou ambientní populaci holubů a počáteční čas simulace. Seed zatím nemění pevnou geometrii ulic ani polohy budov; rozšíření na procedurální generování celé čtvrti je samostatná další vrstva.
 
 ## Rozšiřování herního světa
 

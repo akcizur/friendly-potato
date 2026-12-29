@@ -696,8 +696,8 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
       waypoints: [
         { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
         { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vychází z paneláku' },
-        { x: 0, z: -32.4, waitSec: 0.3, activity: 'walk', label: 'Jde po chodníku ke kontejnerům' },
-        { x: 0, z: -32.4, waitSec: 4.0, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
+        { x: -1.5, z: -32.4, waitSec: 0.3, activity: 'walk', label: 'Jde po chodníku ke kontejnerům' },
+        { x: -1.5, z: -32.4, waitSec: 4.0, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
         { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vrací se domů po chodníku' },
         { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
       ],
@@ -712,7 +712,7 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
       hairColor: 0x725440,
       hatColor: null,
       x: -44,
-      z: 32.35,
+      z: 31.75,
       yaw: Math.PI / 2,
       speed: 0,
       walkSpeed: 1.12,
@@ -722,8 +722,8 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
       activity: 'walk',
       activityLabel: 'Jde k recyklačním kontejnerům',
       waypoints: [
-        { x: -39, z: 32.35, waitSec: 1.2, activity: 'inspect', label: 'Kontroluje recyklační stanoviště' },
-        { x: -44, z: 32.35, waitSec: 2.6, activity: 'rest', label: 'Odpočívá před panelákem' },
+        { x: -40.2, z: 31.75, waitSec: 1.2, activity: 'inspect', label: 'Kontroluje recyklační stanoviště' },
+        { x: -44, z: 31.75, waitSec: 2.6, activity: 'rest', label: 'Odpočívá před panelákem' },
       ],
     },
     {
@@ -736,7 +736,7 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
       hairColor: 0x4c3b30,
       hatColor: 0x374c3d,
       x: 44,
-      z: 32.35,
+      z: 31.75,
       yaw: Math.PI / 2,
       speed: 0,
       walkSpeed: 1.18,
@@ -746,8 +746,8 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
       activity: 'walk',
       activityLabel: 'Uklízí chodník u paneláků',
       waypoints: [
-        { x: 39, z: 32.35, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník u kontejnerů' },
-        { x: 44, z: 32.35, waitSec: 1.0, activity: 'inspect', label: 'Kontroluje chodník u domu' },
+        { x: 40.6, z: 31.75, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník u kontejnerů' },
+        { x: 44, z: 31.75, waitSec: 1.0, activity: 'inspect', label: 'Kontroluje chodník u domu' },
       ],
     },
     {

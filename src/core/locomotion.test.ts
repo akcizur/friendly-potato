@@ -119,6 +119,13 @@ test('expanded residential blocks have ten collidable paneláky and shared stree
   assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'z').every((route) => route.min <= -40 && route.max >= 40), 'north/south traffic spans the district');
   assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'x').every((route) => route.crossings.length === DISTRICT_STREETS.vertical.length), 'east/west routes have all connector crossings');
   assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'z').every((route) => route.crossings.length === DISTRICT_STREETS.horizontal.length + 1), 'north/south routes cross all local roads and the avenue');
+  for (const station of DISTRICT_RECYCLING_STATIONS) {
+    for (const building of ALL_BUILDING_DEFS) {
+      const gapX = Math.max(0, building.xMin - (station.x + 0.98), (station.x - 0.98) - building.xMax);
+      const gapZ = Math.max(0, building.zMin - (station.z + 0.56), (station.z - 0.56) - building.zMax);
+      assert.ok(Math.hypot(gapX, gapZ) > 0.25, `recycling station at ${station.x},${station.z} clears ${building.name} and its entrance apron`);
+    }
+  }
   assert.equal(DISTRICT_PARKING_LOTS.length, 2);
   assert.equal(DISTRICT_PARKED_CARS.length, 4);
   assert.equal(sampleGround(-45.5, 12.5).surface, 'Parkoviště');

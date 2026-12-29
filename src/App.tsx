@@ -1634,7 +1634,7 @@ export default function App() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => handleStartMode('build')} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">BUILD MODE</button>
                   <button type="button" onClick={() => void handleDownloadZip()} disabled={downloading} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">{downloading ? 'EXPORTING…' : 'EXPORT ZIP'}</button>
-                  <button type="button" onClick={() => handleOpenMenuDrawer('settings')} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">ADVANCED CFG</button>
+                  <button type="button" data-menu-tab="settings" onClick={() => handleOpenMenuDrawer('settings')} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">ADVANCED CFG</button>
                 </div>
                 <div className="mt-4 border border-white/45 bg-black px-3 py-3 text-[10px] leading-[1.8] tracking-[0.1em] text-white/85 sm:text-xs">
                   <div className="mb-1 font-bold text-white">▲▼ MOVE　 ENTER SELECT　 SWIPE</div><div>ESC // BACK　　D // COMMS</div>
