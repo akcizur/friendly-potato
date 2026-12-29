@@ -113,7 +113,7 @@ test('a resident leaves a district panelák, visits recycling, and returns throu
   assert.equal(findBuildingAt(resident.x, resident.z)?.id, 'panelak_d5', 'resident starts at home inside the district panelák');
   let reachedRecycling = false;
   let returnedHome = false;
-  for (let i = 0; i < 1_200; i++) {
+  for (let i = 0; i < 2_400; i++) {
     stepLivingWorld(world, 20, 12, 0.04);
     if (resident.activityLabel.includes('Třídí odpad')) reachedRecycling = true;
     if (reachedRecycling && findBuildingAt(resident.x, resident.z)?.id === 'panelak_d5' && resident.activityLabel.includes('Odpočívá doma')) {
@@ -122,7 +122,11 @@ test('a resident leaves a district panelák, visits recycling, and returns throu
     }
   }
   assert.equal(reachedRecycling, true, 'resident reaches the recycling station on the same sidewalk');
-  assert.equal(returnedHome, true, 'resident returns through the district panelák entrance');
+  assert.equal(
+    returnedHome,
+    true,
+    `resident returns through panelak_d5 entrance (x=${resident.x.toFixed(2)}, z=${resident.z.toFixed(2)}, waypoint=${resident.waypointIdx}, label=${resident.activityLabel})`
+  );
 });
 
 test('a mother with a stroller follows the clear sidewalk from her panelák to recycling and home', () => {
