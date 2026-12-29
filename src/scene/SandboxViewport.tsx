@@ -70,6 +70,7 @@ import {
 } from '../core/cameraTransition';
 import { ANIMATION_CLIP_MAP } from '../core/catalog';
 import { buildDemoCourse } from './demoCourse';
+import { replaceTownModels } from './modelReplacements';
 import { createLivingWorldVisuals } from './livingWorldMeshes';
 import {
   createInitialLivingWorld,
@@ -982,6 +983,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const course = buildDemoCourse(maxAniso);
     scene.add(course.group);
+    const cancelTownModelLoad = replaceTownModels(course.group);
 
     const livingWorld = createInitialLivingWorld();
     livingWorldRef.current = livingWorld;
@@ -3281,6 +3283,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     else frameId = requestAnimationFrame(tick);
 
     return () => {
+      cancelTownModelLoad();
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);

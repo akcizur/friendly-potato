@@ -340,6 +340,7 @@ export function buildRealisticTree(
   withGrate = false
 ): THREE.Group {
   const g = new THREE.Group();
+  g.name = 'StreetTree';
   const sRand = (n: number) => Math.abs(Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453) % 1;
 
   if (withGrate) {

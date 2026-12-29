@@ -851,6 +851,7 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   // Slatted hardwood benches with scrolled cast-iron legs
   const addBench = (x: number, z: number, rotY = 0) => {
     const bg = new THREE.Group();
+    bg.name = 'StreetBench';
     bg.position.set(x, 0.04, z);
     bg.rotation.y = rotY;
     for (const sz of [-0.14, 0, 0.14]) {
@@ -887,6 +888,7 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
 
   // Orange Czech street postbox (Česká pošta) near Panelák A entrance & utility cabinet near Pekárna
   const postBox = buildPostBox(townRes, tPal);
+  postBox.name = 'StreetMailbox';
   postBox.position.set(-12.2, 0.08, -2.55);
   group.add(postBox);
 
@@ -900,8 +902,12 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     [5.55, -1.25],
     [2.35, 9.65],
   ]) {
-    addBox(0.32, 0.64, 0.32, tx, 0.4, tz, plinthMat, true, true);
-    addBox(0.38, 0.08, 0.38, tx, 0.74, tz, frameDarkMat, true, true);
+    const trash = new THREE.Group();
+    trash.name = 'StreetTrashCan';
+    trash.position.set(tx, 0, tz);
+    addBox(0.32, 0.64, 0.32, 0, 0.4, 0, plinthMat, true, true, trash);
+    addBox(0.38, 0.08, 0.38, 0, 0.74, 0, frameDarkMat, true, true, trash);
+    group.add(trash);
   }
 
   // Concrete flower planters framing shop entries & sidewalks (strictly clear of benches, bins & utility cabinet)
@@ -914,6 +920,7 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     [16.2, 10.1, false],
   ] as Array<[number, number, boolean]>) {
     const planter = buildPlanterBox(townRes, tPal, aut);
+    planter.name = 'StreetPlanter';
     planter.position.set(px, 0.08, pz);
     group.add(planter);
   }
@@ -1035,12 +1042,14 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
 
   // 4 parked European cars & compact delivery van in cobblestone parking bays (zero lane blockage!)
   const parked1 = buildParkedCar(townRes, tPal, 0x3b5875, false); // blue Škoda-style sedan
+  parked1.name = 'ParkedCar';
   parked1.position.set(-19.6, 0.05, -6.2);
   parked1.rotation.y = Math.PI * 0.5;
   group.add(parked1);
   addGroundAo(-19.6, 0.06, -6.2, 2.55, 4.7);
 
   const parked2 = buildParkedCar(townRes, tPal, 0x8f332c, false); // dark crimson hatchback
+  parked2.name = 'ParkedCar2';
   parked2.position.set(-22.1, 0.05, -6.2);
   parked2.rotation.y = Math.PI * 0.5;
   group.add(parked2);
@@ -1053,6 +1062,7 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   addGroundAo(25.6, 0.06, -5.8, 2.65, 5.1);
 
   const parked4 = buildParkedCar(townRes, tPal, 0x4b5c4d, false); // dark moss estate car
+  parked4.name = 'ParkedCar4';
   parked4.position.set(20.2, 0.05, 13.8);
   parked4.rotation.y = 0;
   group.add(parked4);
