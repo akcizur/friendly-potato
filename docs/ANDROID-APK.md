@@ -28,7 +28,7 @@ bun install --frozen-lockfile
 bun run lint
 bun run test
 CAPACITOR_BUILD=true bun run build
-npm install --no-save --no-package-lock @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
+npm install --no-save --no-package-lock --legacy-peer-deps @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
 npx cap add android
 npx cap sync android
 cd android

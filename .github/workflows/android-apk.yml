@@ -42,7 +42,7 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android API 37
+      - name: Install Android API 36
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
@@ -60,7 +60,7 @@ jobs:
           CAPACITOR_BUILD=true bun run build
 
       - name: Install pinned Capacitor toolchain
-        run: npm install --no-save --no-package-lock @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
+        run: npm install --no-save --no-package-lock --legacy-peer-deps @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
 
       - name: Generate Android project
         run: npx --no-install cap add android
