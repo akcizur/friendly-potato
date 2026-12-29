@@ -124,7 +124,7 @@ test('living world spawns exact requested entity counts', () => {
   assert.equal(world.npcs.length, 15, 'expected original residents plus four neighborhood routines');
   assert.equal(world.npcs.filter((n) => n.hasDog).length, 2, 'expected 2 NPCs with dogs');
   assert.equal(world.dogs.length, 2, 'expected 2 dogs');
-  assert.equal(world.cars.length, 20, 'expected 4 avenue cars plus two-way traffic on all 8 residential streets');
+  assert.equal(world.cars.length, 36, 'expected 4 avenue cars plus two-way traffic on all 16 mapped residential streets');
   assert.equal(world.cats.length, 3, 'expected 3 cats');
   assert.equal(world.pigeons.length, 12, 'expected 12 pigeons');
 });
@@ -183,7 +183,7 @@ test('autonomous traffic uses period vehicle models and correct truck footprint'
   const avenueCars = world.cars.filter((car) => car.routeId === undefined);
   const byStyle = Object.fromEntries(avenueCars.map((car) => [car.bodyStyle, car]));
 
-  assert.equal(world.cars.length, 20);
+  assert.equal(world.cars.length, 36);
   assert.equal(byStyle.skoda_105?.label, 'Škoda 105 L (slonová kost)');
   assert.equal(byStyle.favorit?.label, 'Škoda Favorit 136 L (modrý)');
   assert.equal(byStyle.vb_120?.label, 'Škoda 120 L · VB');
