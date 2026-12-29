@@ -1,17 +1,10 @@
 @import "tailwindcss";
 
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-Light.ttf") format("truetype"); font-style: normal; font-weight: 300; font-display: swap; }
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-Medium.ttf") format("truetype"); font-style: normal; font-weight: 400 600; font-display: swap; }
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700 900; font-display: swap; }
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-LightItalic.ttf") format("truetype"); font-style: italic; font-weight: 300; font-display: swap; }
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-MediumItalic.ttf") format("truetype"); font-style: italic; font-weight: 400 600; font-display: swap; }
-@font-face { font-family: "Tiny5"; src: url("./assets/fonts/Tiny5-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700 900; font-display: swap; }
-@font-face { font-family: "Jacquard 12"; src: url("./assets/fonts/Jacquard12-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
 
 @theme {
-  --font-display: "Tiny5", ui-monospace, monospace;
-  --font-sans: "Tiny5", ui-monospace, monospace;
-  --font-mono: "Tiny5", ui-monospace, monospace;
+  --font-display: "Pixelify Sans", ui-monospace, monospace;
+  --font-sans: "Pixelify Sans", ui-monospace, monospace;
+  --font-mono: "Pixelify Sans", ui-monospace, monospace;
 }
 
 :root {
@@ -73,7 +66,7 @@
   --motion-slow: 220ms;
 
   /* Cinematic film subtitle typography */
-  --font-subtitle: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-subtitle: "Pixelify Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --subtitle-size-s: clamp(16px, 1.45vw, 21px);
   --subtitle-size-m: clamp(19px, 1.85vw, 26px);
   --subtitle-size-l: clamp(22px, 2.4vw, 34px);
@@ -147,8 +140,8 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
     text-rendering: optimizeLegibility;
   }
 
@@ -167,6 +160,7 @@
   select,
   textarea {
     border-radius: 0 !important;
+    font: inherit;
   }
 
   button:focus-visible,
@@ -539,27 +533,27 @@ input[type="checkbox"].crt-check {
   --nc-key-red-bottom: #dedede;
   --nc-key-red-edge: #b0b0b0;
   --nc-key-red-ink: #080808;
-  --font-display: "Tiny5", ui-monospace, monospace;
-  --font-sans: "Tiny5", ui-monospace, monospace;
-  --font-mono: "Tiny5", ui-monospace, monospace;
+  --font-display: "Pixelify Sans", ui-monospace, monospace;
+  --font-sans: "Pixelify Sans", ui-monospace, monospace;
+  --font-mono: "Pixelify Sans", ui-monospace, monospace;
   --ease-ui: cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
 [data-ui-theme="pixel"] {
   color: #eeeeee;
-  font-family: "Tiny5", ui-monospace, monospace;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: geometricPrecision;
   -webkit-font-smoothing: none;
-  -moz-osx-font-smoothing: grayscale;
+  -moz-osx-font-smoothing: auto;
 }
 
 [data-ui-theme="pixel"] h1,
 [data-ui-theme="pixel"] h2,
 [data-ui-theme="pixel"] h3,
 [data-ui-theme="pixel"] h4 {
-  font-family: "Tiny5", ui-monospace, monospace;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
   font-weight: 400;
   letter-spacing: 0.035em;
   text-transform: uppercase;
@@ -567,7 +561,7 @@ input[type="checkbox"].crt-check {
 
 #root [data-ui-theme="pixel"] button {
   border-radius: 999px !important;
-  font-family: "Tiny5", ui-monospace, monospace;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
   letter-spacing: 0.045em;
   box-shadow: none !important;
   transition:
@@ -821,7 +815,7 @@ input[type="checkbox"].crt-check {
 }
 
 #root [data-ui-theme="pixel"] [data-testid="loading-screen"] h1 {
-  font-family: "Tiny5", ui-monospace, monospace;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
   font-size: clamp(17px, 4vw, 22px);
 }
 
@@ -873,7 +867,7 @@ input[type="checkbox"].crt-check {
 #root [data-ui-theme="pixel"] {
   background: #020302 !important;
   color: #e7f1e4 !important;
-  font-family: "Tiny5", ui-monospace, monospace !important;
+  font-family: "Pixelify Sans", ui-monospace, monospace !important;
 }
 
 #root [data-ui-theme="pixel"]::after {
@@ -895,7 +889,7 @@ input[type="checkbox"].crt-check {
 
 #root [data-ui-theme="pixel"] .crt-phosphor-title {
   color: #eff8eb !important;
-  font-family: "Tiny5", ui-monospace, monospace !important;
+  font-family: "Pixelify Sans", ui-monospace, monospace !important;
   text-shadow:
     0 0 2px rgba(239, 255, 235, 0.95),
     0 0 8px rgba(214, 255, 211, 0.52),
@@ -944,7 +938,7 @@ input[type="checkbox"].crt-check {
   justify-content: flex-start;
   border-radius: 999px !important;
   padding-inline: 16px !important;
-  font-family: "Tiny5", ui-monospace, monospace !important;
+  font-family: "Pixelify Sans", ui-monospace, monospace !important;
   font-size: clamp(10px, 1.3vw, 14px) !important;
   line-height: 1.35;
   letter-spacing: 0.035em;
