@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, findBuildingAt } from './locomotion';
-import { createInitialLivingWorld, isOnTrafficLane, stepLivingWorld } from './livingWorld';
+import { createInitialLivingWorld, getTrafficSignalState, getTrafficTurnIntent, isOnTrafficLane, stepLivingWorld } from './livingWorld';
 
 test('traffic-lane detection covers the avenue and all eight residential road axes', () => {
   assert.equal(isOnTrafficLane(0, 4.4), true, 'main avenue carriageway is detected');
@@ -26,6 +26,97 @@ test('world seed deterministically changes ambient population placement and init
   assert.deepEqual(first.pigeons.map((p) => [p.x, p.z]), same.pigeons.map((p) => [p.x, p.z]));
   assert.notDeepEqual(first.pigeons.map((p) => [p.x, p.z]), different.pigeons.map((p) => [p.x, p.z]));
   assert.notEqual(first.timeOfDayHours, different.timeOfDayHours);
+});
+
+test('traffic signals alternate axes with amber and all-red clearance intervals', () => {
+  assert.equal(getTrafficSignalState('x', 0), 'green');
+  assert.equal(getTrafficSignalState('z', 0), 'red');
+  assert.equal(getTrafficSignalState('x', 10), 'amber');
+  assert.equal(getTrafficSignalState('z', 10), 'red');
+  assert.equal(getTrafficSignalState('x', 12), 'red');
+  assert.equal(getTrafficSignalState('z', 12), 'red');
+  assert.equal(getTrafficSignalState('x', 13), 'red');
+  assert.equal(getTrafficSignalState('z', 13), 'green');
+  assert.equal(getTrafficSignalState('z', 23), 'amber');
+  assert.equal(getTrafficSignalState('z', 25), 'red');
+  assert.equal(getTrafficSignalState('x', 28), 'green');
+});
+
+test('deterministic turn intents always select a connected perpendicular road', () => {
+  for (const route of DISTRICT_TRAFFIC_ROUTES) {
+    const alongValues = route.axis === 'x' ? [-34, -26, 26, 34] : [...DISTRICT_STREETS.horizontal, 4.4];
+    for (const along of alongValues) {
+      const junctionX = route.axis === 'x' ? along : route.center;
+      const junctionZ = route.axis === 'x' ? route.center : along;
+      for (let carId = 0; carId < 40; carId++) {
+        const intent = getTrafficTurnIntent(carId, route.axis, 1, junctionX, junctionZ);
+        if (intent) assert.notEqual(intent.toAxis, route.axis);
+      }
+    }
+  }
+});
+
+test('traffic vehicles take a smooth connected turn and adopt the outgoing lane', () => {
+  const world = createInitialLivingWorld();
+  const candidates = world.cars.filter((car) => car.routeAxis === 'x' && car.routeId);
+  let selected: (typeof candidates)[number] | null = null;
+  let junctionX = 0;
+  let junctionZ = 0;
+  let outgoing: ReturnType<typeof getTrafficTurnIntent> = null;
+
+  for (const car of candidates) {
+    const route = DISTRICT_TRAFFIC_ROUTES.find((r) => r.id === car.routeId)!;
+    for (const crossingX of DISTRICT_STREETS.vertical) {
+      const intent = getTrafficTurnIntent(car.id, 'x', car.dir, crossingX, route.center);
+      if (intent) {
+        selected = car;
+        junctionX = crossingX;
+        junctionZ = route.center;
+        outgoing = intent;
+        break;
+      }
+    }
+    if (selected) break;
+  }
+  assert.ok(selected && outgoing, 'at least one seeded car has a deterministic junction turn');
+  const car = selected!;
+  const route = DISTRICT_TRAFFIC_ROUTES.find((r) => r.id === car.routeId)!;
+  world.cars.splice(0, world.cars.length, car);
+  world.npcs.length = 0;
+  world.dogs.length = 0;
+  world.cats.length = 0;
+  world.pigeons.length = 0;
+  world.trafficSignalTime = 0;
+  car.x = junctionX - car.dir * 1.82;
+  car.z = route.center + (car.dir === 1 ? route.positiveLaneOffset : route.negativeLaneOffset);
+  car.speed = car.cruiseSpeed;
+
+  for (let frame = 0; frame < 70; frame++) stepLivingWorld(world, -100, -100, 0.04);
+
+  assert.equal(car.turnCount, 1, 'vehicle completes exactly one selected turn');
+  assert.equal(car.routeAxis, outgoing!.toAxis, 'vehicle is now on the perpendicular street');
+  assert.equal(car.dir, outgoing!.toDir, 'vehicle adopts the outgoing direction');
+  assert.equal(car.turnState, undefined, 'turn state is cleared after the curve');
+  assert.equal(car.headingYaw, undefined, 'normal route heading resumes after the turn');
+  assert.ok(isOnTrafficLane(car.x, car.z), 'the vehicle ends inside the connected road network');
+});
+
+test('red signals hold north/south traffic before the stop line', () => {
+  const world = createInitialLivingWorld();
+  const car = world.cars.find((candidate) => candidate.routeId === 'residential_west_outer' && candidate.dir === 1)!;
+  world.npcs.length = 0;
+  world.dogs.length = 0;
+  world.cats.length = 0;
+  world.pigeons.length = 0;
+  world.trafficSignalTime = 0;
+  car.x = -33.2;
+  car.z = -29.5 - 5.0;
+  car.speed = car.cruiseSpeed;
+  const stopZ = car.z;
+  for (let i = 0; i < 80; i++) stepLivingWorld(world, -100, -100, 0.04);
+  assert.equal(car.braking, true);
+  assert.ok(car.z < -29.5, 'vehicle stays before the junction while its signal is red');
+  assert.ok(car.z > stopZ - 1.0, 'vehicle brakes without crossing the stop line');
 });
 
 test('living world spawns exact requested entity counts', () => {

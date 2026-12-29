@@ -125,6 +125,20 @@ export interface DogEntity {
 
 export type TrafficCarStyle = 'skoda_105' | 'favorit' | 'vb_120' | 'tatra_815';
 
+export interface TrafficTurnState {
+  progress: number;
+  duration: number;
+  p0X: number; p0Z: number;
+  p1X: number; p1Z: number;
+  p2X: number; p2Z: number;
+  p3X: number; p3Z: number;
+  toAxis: 'x' | 'z';
+  toDir: 1 | -1;
+  toRouteId?: string;
+  toRouteMin: number;
+  toRouteMax: number;
+}
+
 export interface CarEntity {
   id: number;
   bodyStyle: TrafficCarStyle;
@@ -138,6 +152,11 @@ export interface CarEntity {
   routeAxis?: 'x' | 'z';
   routeMin?: number;
   routeMax?: number;
+  turnState?: TrafficTurnState;
+  headingYaw?: number;
+  velocityX?: number;
+  velocityZ?: number;
+  turnCount?: number;
   speed: number;
   prevSpeed?: number;
   cruiseSpeed: number;
@@ -230,15 +249,155 @@ function getCarAxis(car: CarEntity): TrafficAxis {
 function getCarAlong(car: CarEntity): number { return getCarAxis(car) === 'x' ? car.x : car.z; }
 function getCarAcross(car: CarEntity): number { return getCarAxis(car) === 'x' ? car.z : car.x; }
 function getCarYaw(car: CarEntity): number {
+  if (car.headingYaw !== undefined) return car.headingYaw;
   const axis = getCarAxis(car);
   if (axis === 'x') return car.dir === 1 ? 0 : Math.PI;
   return car.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
 }
 function getCarVelocity(car: CarEntity): { vx:number; vz:number } {
+  if (car.velocityX !== undefined && car.velocityZ !== undefined) return { vx: car.velocityX, vz: car.velocityZ };
   const velocity = car.dir * car.speed;
   return getCarAxis(car) === 'x' ? {vx:velocity,vz:0} : {vx:0,vz:velocity};
 }
 function getRouteKey(car: CarEntity): string { return car.routeId ?? 'main_avenue'; }
+
+/** Two-phase vehicle signal with amber and all-red clearance intervals (28 s cycle). */
+export type TrafficSignalState = 'red' | 'amber' | 'green';
+export function getTrafficSignalState(axis: TrafficAxis, rawTime: number): TrafficSignalState {
+  const cycle = ((rawTime % 28) + 28) % 28;
+  if (axis === 'x') {
+    if (cycle < 9.5) return 'green';
+    if (cycle < 12) return 'amber';
+    return 'red';
+  }
+  if (cycle >= 13 && cycle < 22.5) return 'green';
+  if (cycle >= 22.5 && cycle < 25) return 'amber';
+  return 'red';
+}
+
+/** Deterministic 25% turn choice. The result always points to a connected perpendicular road. */
+export function getTrafficTurnIntent(
+  carId: number,
+  fromAxis: TrafficAxis,
+  fromDir: 1 | -1,
+  junctionX: number,
+  junctionZ: number
+): { toAxis: TrafficAxis; toDir: 1 | -1 } | null {
+  const hash = (
+    Math.imul(carId + 7, 73856093) ^
+    Math.imul(Math.round(junctionX * 10) + 91, 19349663) ^
+    Math.imul(Math.round(junctionZ * 10) + 47, 83492791)
+  ) >>> 0;
+  if (hash % 4 !== 0) return null;
+  const turnRight = ((hash >>> 3) & 1) === 0;
+  const toAxis: TrafficAxis = fromAxis === 'x' ? 'z' : 'x';
+  const toDir: 1 | -1 = fromAxis === 'x'
+    ? (turnRight ? fromDir : (fromDir === 1 ? -1 : 1))
+    : (turnRight ? (fromDir === 1 ? -1 : 1) : fromDir);
+  const targetCenter = fromAxis === 'x' ? junctionX : junctionZ;
+  const connected = toAxis === 'z'
+    ? DISTRICT_TRAFFIC_ROUTES.some((route) => route.axis === 'z' && Math.abs(route.center - targetCenter) < 0.01)
+    : (Math.abs(targetCenter - COURSE.road.centerZ) < 0.01 ||
+      DISTRICT_TRAFFIC_ROUTES.some((route) => route.axis === 'x' && Math.abs(route.center - targetCenter) < 0.01));
+  return connected ? { toAxis, toDir } : null;
+}
+
+function createTrafficTurnState(
+  car: CarEntity,
+  axis: TrafficAxis,
+  center: number,
+  junctionAlong: number,
+  intent: { toAxis: TrafficAxis; toDir: 1 | -1 }
+): TrafficTurnState | null {
+  const junctionX = axis === 'x' ? junctionAlong : center;
+  const junctionZ = axis === 'x' ? center : junctionAlong;
+  let toRoute: DistrictTrafficRoute | undefined;
+  let toRouteMin = -ROAD_WRAP_X;
+  let toRouteMax = ROAD_WRAP_X;
+  let toRouteId: string | undefined;
+  let targetAcross: number;
+
+  if (intent.toAxis === 'z') {
+    toRoute = DISTRICT_TRAFFIC_ROUTES.find((route) => route.axis === 'z' && Math.abs(route.center - junctionX) < 0.01);
+    if (!toRoute) return null;
+    toRouteId = toRoute.id;
+    toRouteMin = toRoute.min;
+    toRouteMax = toRoute.max;
+    targetAcross = toRoute.center + (intent.toDir === 1 ? toRoute.positiveLaneOffset : toRoute.negativeLaneOffset);
+  } else {
+    toRoute = DISTRICT_TRAFFIC_ROUTES.find((route) => route.axis === 'x' && Math.abs(route.center - junctionZ) < 0.01);
+    if (toRoute) {
+      toRouteId = toRoute.id;
+      toRouteMin = toRoute.min;
+      toRouteMax = toRoute.max;
+      targetAcross = toRoute.center + (intent.toDir === 1 ? toRoute.positiveLaneOffset : toRoute.negativeLaneOffset);
+    } else if (Math.abs(junctionZ - COURSE.road.centerZ) < 0.01) {
+      targetAcross = junctionZ + (intent.toDir === 1 ? 1.4 : -1.4);
+    } else {
+      return null;
+    }
+  }
+
+  const turnRadius = 1.85;
+  const p0X = axis === 'x' ? junctionX - car.dir * turnRadius : car.x;
+  const p0Z = axis === 'x' ? car.z : junctionZ - car.dir * turnRadius;
+  const p3X = intent.toAxis === 'z' ? targetAcross : junctionX + intent.toDir * turnRadius;
+  const p3Z = intent.toAxis === 'z' ? junctionZ + intent.toDir * turnRadius : targetAcross;
+  const inX = axis === 'x' ? car.dir : 0;
+  const inZ = axis === 'z' ? car.dir : 0;
+  const outX = intent.toAxis === 'x' ? intent.toDir : 0;
+  const outZ = intent.toAxis === 'z' ? intent.toDir : 0;
+  const handle = turnRadius * 0.82;
+  return {
+    progress: 0,
+    duration: Math.max(0.82, (Math.PI * 0.5 * turnRadius) / Math.max(2, car.speed)),
+    p0X, p0Z,
+    p1X: p0X + inX * handle,
+    p1Z: p0Z + inZ * handle,
+    p2X: p3X - outX * handle,
+    p2Z: p3Z - outZ * handle,
+    p3X, p3Z,
+    toAxis: intent.toAxis,
+    toDir: intent.toDir,
+    toRouteId,
+    toRouteMin,
+    toRouteMax,
+  };
+}
+
+function advanceTrafficTurn(car: CarEntity, dt: number): void {
+  const turn = car.turnState;
+  if (!turn) return;
+  turn.progress = Math.min(1, turn.progress + dt / turn.duration);
+  const t = turn.progress;
+  const u = 1 - t;
+  const u2 = u * u;
+  const t2 = t * t;
+  car.x = u2 * u * turn.p0X + 3 * u2 * t * turn.p1X + 3 * u * t2 * turn.p2X + t2 * t * turn.p3X;
+  car.z = u2 * u * turn.p0Z + 3 * u2 * t * turn.p1Z + 3 * u * t2 * turn.p2Z + t2 * t * turn.p3Z;
+  const tangentX = 3 * u2 * (turn.p1X - turn.p0X) + 6 * u * t * (turn.p2X - turn.p1X) + 3 * t2 * (turn.p3X - turn.p2X);
+  const tangentZ = 3 * u2 * (turn.p1Z - turn.p0Z) + 6 * u * t * (turn.p2Z - turn.p1Z) + 3 * t2 * (turn.p3Z - turn.p2Z);
+  const tangentLength = Math.max(0.001, Math.hypot(tangentX, tangentZ));
+  const directionX = tangentX / tangentLength;
+  const directionZ = tangentZ / tangentLength;
+  car.velocityX = directionX * car.speed;
+  car.velocityZ = directionZ * car.speed;
+  car.headingYaw = -Math.atan2(directionZ, directionX);
+  if (turn.progress >= 1) {
+    car.x = turn.p3X;
+    car.z = turn.p3Z;
+    car.routeAxis = turn.toAxis;
+    car.dir = turn.toDir;
+    car.routeId = turn.toRouteId;
+    car.routeMin = turn.toRouteMin;
+    car.routeMax = turn.toRouteMax;
+    car.turnCount = (car.turnCount ?? 0) + 1;
+    delete car.turnState;
+    delete car.headingYaw;
+    delete car.velocityX;
+    delete car.velocityZ;
+  }
+}
 
 /** True only while a point occupies a mapped vehicle carriageway (main or residential). */
 export function isOnTrafficLane(x: number, z: number): boolean {
@@ -287,6 +446,7 @@ export interface LivingPlayerRef {
 
 export interface LivingWorldState {
   timeOfDayHours: number; // starts around 18:10 dusk, ticks slowly
+  trafficSignalTime: number;
   npcs: NpcEntity[];
   dogs: DogEntity[];
   cars: CarEntity[];
@@ -1008,6 +1168,7 @@ export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState 
 
   return {
     timeOfDayHours: 18.25 + (worldSeed % 3600) / 2400,
+    trafficSignalTime: 0,
     npcs,
     dogs,
     cars,
@@ -1028,8 +1189,9 @@ export function stepLivingWorld(
   const dt = Math.min(Math.max(rawDt, 0), 0.05);
   if (dt <= 0) return;
 
-  // Gentle simulated clock progression (1 game minute per ~4 real seconds)
+  // Gentle simulated clock progression (1 game minute per ~4 real seconds).
   world.timeOfDayHours = (world.timeOfDayHours + dt / 240) % 24;
+  world.trafficSignalTime = (world.trafficSignalTime + dt) % 28;
 
   const isCarThreateningCrosswalk = (px:number,pz:number,tx:number,tz:number):CarEntity|null => {
     for (const car of world.cars) {
@@ -1543,124 +1705,215 @@ export function stepLivingWorld(
     world.carHitCooldown = Math.max(0, world.carHitCooldown - dt);
   }
 
-  // --- 3. Update avenue and two-way residential traffic.
-  for(let i=0;i<world.cars.length;i++){
-    const car=world.cars[i];
-    if(car.honkFlash&&car.honkFlash>0)car.honkFlash=Math.max(0,car.honkFlash-dt);
-    if(car.bouncePhase&&car.bouncePhase>0)car.bouncePhase=Math.max(0,car.bouncePhase-dt*5.5);
-    const axis=getCarAxis(car);
-    const route=car.routeId?DISTRICT_TRAFFIC_ROUTES.find(candidate=>candidate.id===car.routeId)??null:null;
-    const along=getCarAlong(car),across=getCarAcross(car);
-    const min=car.routeMin??route?.min??-ROAD_WRAP_X;
-    const max=car.routeMax??route?.max??ROAD_WRAP_X;
-    const center=route?.center??COURSE.road.centerZ;
-    const crossings=route?.crossings??CROSSWALK_XS;
-    const roadHalf=(route?DISTRICT_STREETS.width:COURSE.road.width)*0.5;
-    const laneHalf=(car.width??1.62)*0.5;
-    let brake=false,emergency=false;
-    const aheadOf=(x:number,z:number)=>{
-      const a=axis==='x'?x:z,c=axis==='x'?z:x;
-      return {ahead:(a-along)*car.dir,lane:Math.abs(c-across)};
-    };
-    const checkActor=(x:number,z:number,radius:number,range:number)=>{
-      const a=aheadOf(x,z);
-      if(a.ahead>0.45&&a.ahead<car.length*0.5+range&&a.lane<laneHalf+radius+0.3){
-        brake=true;
-        if(a.ahead<car.length*0.5+1.05)emergency=true;
-      }
-    };
-    checkActor(playerX,playerZ,PLAYER_PHYSICS.radius,4.4);
-    if(!brake)for(const npc of world.npcs){checkActor(npc.x,npc.z,npc.radius??0.29,4.2);if(brake)break;}
-    if(!brake)for(const dog of world.dogs){checkActor(dog.x,dog.z,dog.radius??0.22,3.6);if(brake)break;}
-    if(!brake)for(const cat of world.cats){checkActor(cat.x,cat.z,cat.radius??0.17,3.2);if(brake)break;}
+  // --- 3. Signal-controlled avenue and residential traffic with connected junction turns.
+  for (let i = 0; i < world.cars.length; i++) {
+    const car = world.cars[i];
+    if (car.honkFlash && car.honkFlash > 0) car.honkFlash = Math.max(0, car.honkFlash - dt);
+    if (car.bouncePhase && car.bouncePhase > 0) car.bouncePhase = Math.max(0, car.bouncePhase - dt * 5.5);
 
-    if(!brake){
-      for(const crossing of crossings){
-        const ahead=(crossing-along)*car.dir;
-        if(ahead<=0.8||ahead>=7.2)continue;
-        const inside=(x:number,z:number)=>{
-          const a=axis==='x'?x:z,c=axis==='x'?z:x;
-          return Math.abs(a-crossing)<2.15&&Math.abs(c-center)<roadHalf+0.8;
-        };
-        if(inside(playerX,playerZ)||world.npcs.some(n=>inside(n.x,n.z))||world.dogs.some(d=>inside(d.x,d.z))){
-          brake=true;if(ahead<2.4)emergency=true;break;
+    const axis = getCarAxis(car);
+    const route = car.routeId ? DISTRICT_TRAFFIC_ROUTES.find((candidate) => candidate.id === car.routeId) ?? null : null;
+    const along = getCarAlong(car);
+    const across = getCarAcross(car);
+    const min = car.routeMin ?? route?.min ?? -ROAD_WRAP_X;
+    const max = car.routeMax ?? route?.max ?? ROAD_WRAP_X;
+    const center = route?.center ?? COURSE.road.centerZ;
+    const laneHalf = (car.width ?? 1.62) * 0.5;
+    const spec = CAR_SPECS_BY_ID[car.id] ?? {
+      mass: car.mass ?? 1000, width: car.width ?? 1.62, height: car.height ?? 1.42,
+      wheelRadius: car.wheelRadius ?? 0.3, maxBrakeMu: 0.78,
+    };
+    const decel = computeBrakingDecel(spec.maxBrakeMu);
+    const accel = 2.6 + (980 / Math.max(700, spec.mass)) * 0.9;
+    const wasTurning = Boolean(car.turnState);
+    const previous = car.speed;
+    let brake = false;
+    let emergency = false;
+    let gapAllowed: number | null = null;
+    let beganTurn = false;
+
+    if (wasTurning) {
+      car.braking = false;
+      car.speed = Math.min(Math.max(1.7, car.cruiseSpeed * 0.68), car.speed + accel * dt * 0.6);
+      advanceTrafficTurn(car, dt);
+    } else {
+      const aheadOf = (x: number, z: number) => {
+        const a = axis === 'x' ? x : z;
+        const c = axis === 'x' ? z : x;
+        return { ahead: (a - along) * car.dir, lane: Math.abs(c - across) };
+      };
+      const checkActor = (x: number, z: number, radius: number, range: number) => {
+        const actor = aheadOf(x, z);
+        if (actor.ahead > 0.45 && actor.ahead < car.length * 0.5 + range && actor.lane < laneHalf + radius + 0.3) {
+          brake = true;
+          if (actor.ahead < car.length * 0.5 + 1.05) emergency = true;
+        }
+      };
+      checkActor(playerX, playerZ, PLAYER_PHYSICS.radius, 4.4);
+      if (!brake) for (const npc of world.npcs) { checkActor(npc.x, npc.z, npc.radius ?? 0.29, 4.2); if (brake) break; }
+      if (!brake) for (const dog of world.dogs) { checkActor(dog.x, dog.z, dog.radius ?? 0.22, 3.6); if (brake) break; }
+      if (!brake) for (const cat of world.cats) { checkActor(cat.x, cat.z, cat.radius ?? 0.17, 3.2); if (brake) break; }
+
+      const crossings = route?.crossings ?? CROSSWALK_XS;
+      const roadHalf = (route ? DISTRICT_STREETS.width : COURSE.road.width) * 0.5;
+      if (!brake) {
+        for (const crossing of crossings) {
+          const ahead = (crossing - along) * car.dir;
+          if (ahead <= 0.8 || ahead >= 7.2) continue;
+          const inside = (x: number, z: number) => {
+            const a = axis === 'x' ? x : z;
+            const c = axis === 'x' ? z : x;
+            return Math.abs(a - crossing) < 2.15 && Math.abs(c - center) < roadHalf + 0.8;
+          };
+          if (inside(playerX, playerZ) ||
+            world.npcs.some((n) => inside(n.x, n.z)) ||
+            world.dogs.some((d) => inside(d.x, d.z))) {
+            brake = true;
+            if (ahead < 2.4) emergency = true;
+            break;
+          }
         }
       }
-    }
-    // Connector streets wait for east/west traffic occupying their junction.
-    if(!brake&&axis==='z'&&route){
-      for(const crossingZ of crossings){
-        const ahead=(crossingZ-along)*car.dir;
-        if(ahead<=0.6||ahead>=7.5)continue;
-        const conflict=world.cars.some(other=>{
-          if(other.id===car.id||getCarAxis(other)!=='x'||other.speed<0.35)return false;
-          const otherRoute=other.routeId?DISTRICT_TRAFFIC_ROUTES.find(c=>c.id===other.routeId)??null:null;
-          const otherCenter=otherRoute?.center??COURSE.road.centerZ;
-          return Math.abs(otherCenter-crossingZ)<0.1&&
-            Math.abs(other.x-route.center)<other.length*0.5+3.2&&
-            Math.abs(other.z-crossingZ)<2;
-        });
-        if(conflict){brake=true;if(ahead<2.2)emergency=true;break;}
-      }
-    }
-    let gapAllowed:number|null=null;
-    const span=Math.max(1,max-min);
-    const wrapped=(from:number,to:number)=>{
-      let d=(to-from)*car.dir;
-      if(d< -span*0.5)d+=span;
-      if(d>span*0.5)d-=span;
-      return d;
-    };
-    for(let j=0;j<world.cars.length;j++){
-      if(j===i)continue;
-      const other=world.cars[j];
-      if(getCarAxis(other)!==axis||getRouteKey(other)!==getRouteKey(car)||other.dir!==car.dir||Math.abs(getCarAcross(other)-across)>1.45)continue;
-      const minGap=(car.length+other.length)*0.5+2.2;
-      const distance=wrapped(along,getCarAlong(other));
-      if(distance>0&&distance<minGap+6){
-        brake=true;
-        if(distance<=minGap){emergency=true;gapAllowed=distance-minGap;}
-      }
-    }
-    car.braking=brake;
-    const previous=car.speed;
-    const spec=CAR_SPECS_BY_ID[car.id]??{mass:car.mass??1000,width:car.width??1.62,height:car.height??1.42,wheelRadius:car.wheelRadius??0.3,maxBrakeMu:0.78};
-    const decel=computeBrakingDecel(spec.maxBrakeMu);
-    const accel=2.6+(980/Math.max(700,spec.mass))*0.9;
-    if(brake)car.speed=Math.max(0,car.speed-decel*(emergency?1.15:0.72)*dt);
-    else car.speed=Math.min(car.cruiseSpeed,car.speed+accel*dt);
-    if(emergency&&gapAllowed!==null&&gapAllowed<=0)car.speed=0;
-    const a=(car.speed-previous)/Math.max(dt,0.001);
-    const targetPitch=Math.max(-0.048,Math.min(0.036,a*0.0055));
-    car.pitchVel=(car.pitchVel??0)+(36*(targetPitch-(car.pitch??0))-7.5*(car.pitchVel??0))*dt;
-    car.pitch=(car.pitch??0)+car.pitchVel*dt;
-    car.prevSpeed=previous;
-    const movement=car.dir*car.speed*dt;
-    if(axis==='x')car.x+=movement;else car.z+=movement;
-    car.wheelRot+=(car.speed*dt)/(car.wheelRadius??0.3);
-    car.y=0.025;
 
-    const velocity=getCarVelocity(car);
-    const box={x:car.x,z:car.z,halfLen:car.length*0.5,halfWidth:laneHalf,vx:velocity.vx,vz:velocity.vz,mass:car.mass??spec.mass,yaw:getCarYaw(car)};
-    for(const npc of world.npcs){
-      const body={x:npc.x,z:npc.z,vx:npc.vx??0,vz:npc.vz??0,mass:npc.mass??75,radius:npc.radius??0.29};
-      if(resolveMovingAabbVsCircle(body,box,0.18)){
-        npc.x=body.x;npc.z=body.z;npc.vx=body.vx;npc.vz=body.vz;npc.bumpTimer=0.65;
-        car.speed=Math.max(0,car.dir*(axis==='x'?box.vx:box.vz));
+      const signalCrossings = axis === 'x' ? DISTRICT_STREETS.vertical : crossings;
+      let nextSignal: { crossing: number; ahead: number } | null = null;
+      for (const crossing of signalCrossings) {
+        const ahead = (crossing - along) * car.dir;
+        if (ahead > 0.25 && ahead < 12 && (!nextSignal || ahead < nextSignal.ahead)) {
+          nextSignal = { crossing, ahead };
+        }
+      }
+      if (!brake && nextSignal) {
+        const signal = getTrafficSignalState(axis, world.trafficSignalTime);
+        const stoppingDistance = (car.speed * car.speed) / (2 * decel) + car.length * 0.5 + 1.7;
+        if (signal === 'red' || (signal === 'amber' && nextSignal.ahead > stoppingDistance)) {
+          if (nextSignal.ahead <= Math.max(9, stoppingDistance + 1.2)) {
+            brake = true;
+            if (nextSignal.ahead < stoppingDistance + 0.45) emergency = true;
+          }
+        }
+      }
+
+      if (!brake && axis === 'z' && route) {
+        for (const crossingZ of crossings) {
+          const ahead = (crossingZ - along) * car.dir;
+          if (ahead <= 0.6 || ahead >= 7.5) continue;
+          const conflict = world.cars.some((other) => {
+            if (other.id === car.id || other.turnState || getCarAxis(other) !== 'x' || other.speed < 0.35) return false;
+            const otherRoute = other.routeId ? DISTRICT_TRAFFIC_ROUTES.find((c) => c.id === other.routeId) ?? null : null;
+            const otherCenter = otherRoute?.center ?? COURSE.road.centerZ;
+            return Math.abs(otherCenter - crossingZ) < 0.1 &&
+              Math.abs(other.x - route.center) < other.length * 0.5 + 3.2 &&
+              Math.abs(other.z - crossingZ) < 2;
+          });
+          if (conflict) { brake = true; if (ahead < 2.2) emergency = true; break; }
+        }
+      }
+
+      const span = Math.max(1, max - min);
+      const wrapped = (from: number, to: number) => {
+        let d = (to - from) * car.dir;
+        if (d < -span * 0.5) d += span;
+        if (d > span * 0.5) d -= span;
+        return d;
+      };
+      for (let j = 0; j < world.cars.length; j++) {
+        if (j === i) continue;
+        const other = world.cars[j];
+        if (other.turnState || getCarAxis(other) !== axis || getRouteKey(other) !== getRouteKey(car) ||
+          other.dir !== car.dir || Math.abs(getCarAcross(other) - across) > 1.45) continue;
+        const minGap = (car.length + other.length) * 0.5 + 2.2;
+        const distance = wrapped(along, getCarAlong(other));
+        if (distance > 0 && distance < minGap + 6) {
+          brake = true;
+          if (distance <= minGap) { emergency = true; gapAllowed = distance - minGap; }
+        }
+      }
+
+      car.braking = brake;
+      if (brake) car.speed = Math.max(0, car.speed - decel * (emergency ? 1.15 : 0.72) * dt);
+      else car.speed = Math.min(car.cruiseSpeed, car.speed + accel * dt);
+      if (emergency && gapAllowed !== null && gapAllowed <= 0) car.speed = 0;
+
+      if (!brake && nextSignal && nextSignal.ahead <= 2.05 &&
+        getTrafficSignalState(axis, world.trafficSignalTime) === 'green') {
+        const junctionX = axis === 'x' ? nextSignal.crossing : center;
+        const junctionZ = axis === 'x' ? center : nextSignal.crossing;
+        const intent = getTrafficTurnIntent(car.id, axis, car.dir, junctionX, junctionZ);
+        if (intent) {
+          const turn = createTrafficTurnState(car, axis, center, nextSignal.crossing, intent);
+          if (turn) {
+            car.turnState = turn;
+            car.x = turn.p0X;
+            car.z = turn.p0Z;
+            beganTurn = true;
+            car.braking = false;
+            car.speed = Math.min(car.speed, Math.max(1.7, car.cruiseSpeed * 0.68));
+          }
+        }
+      }
+
+      if (car.turnState) advanceTrafficTurn(car, dt);
+      else {
+        const movement = car.dir * car.speed * dt;
+        if (axis === 'x') car.x += movement;
+        else car.z += movement;
+        car.velocityX = undefined;
+        car.velocityZ = undefined;
+        car.headingYaw = undefined;
       }
     }
-    for(const dog of world.dogs){
-      const body={x:dog.x,z:dog.z,vx:dog.vx??0,vz:dog.vz??0,mass:dog.mass??20,radius:dog.radius??0.22};
-      if(resolveMovingAabbVsCircle(body,box,0.22)){dog.x=body.x;dog.z=body.z;dog.vx=body.vx;dog.vz=body.vz;}
+
+    const acceleration = (car.speed - previous) / Math.max(dt, 0.001);
+    const targetPitch = Math.max(-0.048, Math.min(0.036, acceleration * 0.0055));
+    car.pitchVel = (car.pitchVel ?? 0) + (36 * (targetPitch - (car.pitch ?? 0)) - 7.5 * (car.pitchVel ?? 0)) * dt;
+    car.pitch = (car.pitch ?? 0) + car.pitchVel * dt;
+    car.prevSpeed = previous;
+    car.wheelRot += (car.speed * dt) / (car.wheelRadius ?? 0.3);
+    car.y = 0.025;
+
+    const velocity = getCarVelocity(car);
+    const carYaw = getCarYaw(car);
+    const box = {
+      x: car.x, z: car.z,
+      halfLen: car.length * 0.5, halfWidth: laneHalf,
+      vx: velocity.vx, vz: velocity.vz,
+      mass: car.mass ?? spec.mass, yaw: carYaw,
+    };
+    for (const npc of world.npcs) {
+      const body = { x: npc.x, z: npc.z, vx: npc.vx ?? 0, vz: npc.vz ?? 0, mass: npc.mass ?? 75, radius: npc.radius ?? 0.29 };
+      if (resolveMovingAabbVsCircle(body, box, 0.18)) {
+        npc.x = body.x; npc.z = body.z; npc.vx = body.vx; npc.vz = body.vz; npc.bumpTimer = 0.65;
+        const forwardX = Math.cos(carYaw);
+        const forwardZ = -Math.sin(carYaw);
+        car.speed = Math.max(0, box.vx * forwardX + box.vz * forwardZ);
+      }
     }
-    for(const cat of world.cats){
-      const body={x:cat.x,z:cat.z,vx:cat.vx??0,vz:cat.vz??0,mass:cat.mass??4.5,radius:cat.radius??0.17};
-      if(resolveMovingAabbVsCircle(body,box,0.25)){cat.x=body.x;cat.z=body.z;cat.vx=body.vx;cat.vz=body.vz;}
+    for (const dog of world.dogs) {
+      const body = { x: dog.x, z: dog.z, vx: dog.vx ?? 0, vz: dog.vz ?? 0, mass: dog.mass ?? 20, radius: dog.radius ?? 0.22 };
+      if (resolveMovingAabbVsCircle(body, box, 0.22)) { dog.x = body.x; dog.z = body.z; dog.vx = body.vx; dog.vz = body.vz; }
     }
-    const next=getCarAlong(car);
-    const blocked=(target:number)=>world.cars.some(other=>other.id!==car.id&&getCarAxis(other)===axis&&getRouteKey(other)===getRouteKey(car)&&other.dir===car.dir&&Math.abs(getCarAcross(other)-across)<=1.45&&Math.abs(getCarAlong(other)-target)<8.5);
-    if(car.dir===1&&next>max){if(!blocked(min)){if(axis==='x')car.x=min;else car.z=min;}else car.speed=0;}
-    else if(car.dir===-1&&next<min){if(!blocked(max)){if(axis==='x')car.x=max;else car.z=max;}else car.speed=0;}
+    for (const cat of world.cats) {
+      const body = { x: cat.x, z: cat.z, vx: cat.vx ?? 0, vz: cat.vz ?? 0, mass: cat.mass ?? 4.5, radius: cat.radius ?? 0.17 };
+      if (resolveMovingAabbVsCircle(body, box, 0.25)) { cat.x = body.x; cat.z = body.z; cat.vx = body.vx; cat.vz = body.vz; }
+    }
+
+    if (!wasTurning && !beganTurn && !car.turnState) {
+      const next = getCarAlong(car);
+      const blocked = (target: number) => world.cars.some((other) =>
+        other.id !== car.id && !other.turnState && getCarAxis(other) === axis &&
+        getRouteKey(other) === getRouteKey(car) && other.dir === car.dir &&
+        Math.abs(getCarAcross(other) - across) <= 1.45 &&
+        Math.abs(getCarAlong(other) - target) < 8.5
+      );
+      if (car.dir === 1 && next > max) {
+        if (!blocked(min)) { if (axis === 'x') car.x = min; else car.z = min; }
+        else car.speed = 0;
+      } else if (car.dir === -1 && next < min) {
+        if (!blocked(max)) { if (axis === 'x') car.x = max; else car.z = max; }
+        else car.speed = 0;
+      }
+    }
   }
 
   // --- 4. Step 3 cats (sit, nap, gentle prowl around clear home anchor with full collision) ---

@@ -12,9 +12,9 @@ Hlavní komunikace leží mezi Z = 1,6 m a Z = 7,2 m a má šířku 5,6 m. Hlavn
 
 Obytná síť má čtyři vodorovné ulice na Z = −29,5; −19; 21 a 29 m a čtyři svislé spojovací ulice na X = −34; −26; 26 a 34 m. Všechny obytné ulice mají šířku 4,2 m, chodníky 1,8 m, obrubníky a přechody na křižovatkách. Svislé ulice mají přechody i přes hlavní komunikaci.
 
-Doprava používá pravostranný provoz. Na každé z osmi obytných ulic je jedno vozidlo v každém směru; čtyři dobová vozidla navíc obsluhují hlavní komunikaci. Celkem je v simulaci 20 jedoucích aut. Vozidla sledují osu trasy, drží jízdní pruh, brzdí před hráčem, chodci, psy a kočkami, dávají přednost na přechodech a svislé spojky ustupují vozidlům na hlavní východozápadní komunikaci.
+Doprava používá pravostranný provoz. Na každé z osmi obytných ulic je jedno vozidlo v každém směru; čtyři dobová vozidla navíc obsluhují hlavní komunikaci. Celkem je v simulaci 20 jedoucích aut. Vozidla drží jízdní pruh, brzdí před hráčem, chodci, psy a kočkami a dávají přednost na přechodech.
 
-Auta zatím na křižovatkách neodbočují a síť nepoužívá semaforový cyklus. Každá silnice má ale vlastní data osy, pruhů, rozsahu a přechodů, takže lze později doplnit křižovatkové řízení a linkové trasy bez přepisu základního pohybu.
+Na 20 křižovatkách funguje synchronizovaný 28sekundový cyklus: východozápadní směr má zelenou, žlutou a ochrannou červenou fázi, poté dostávají zelenou severojižní spojky. Auta zastavují na červenou a na žlutou podle bezpečné brzdné vzdálenosti. Přibližně čtvrtina průjezdů zvolí deterministicky levou nebo pravou odbočku; vůz projede plynulou Bézierovou křivkou do napojené silnice, převezme její jízdní pruh i směr a pokračuje v dopravním proudu. Kolize a rychlost při zatáčení používají průběžnou orientaci vozu.
 
 ## Budovy, parkování a uliční vybavení
 
@@ -40,4 +40,4 @@ Hlavní menu používá rozhraní CRT-09 s volbami Start World, Load Seed, Traff
 
 Novou čtvrť přidávej nejprve do dat v `locomotion.ts` a následně z těchto dat odvozuj geometrii, kolize, dopravu a GPS. Tím se zabrání rozdílům mezi tím, co hráč vidí, kam může dojít a kde se skutečně pohybují auta.
 
-Připravené další vrstvy: odbočování a semafory, MHD linky a zastávky, další interiéry a výtahy, svoz odpadu, služby (policie, hasiči, nemocnice), další bloky paneláků, názvy ulic, orientační body, navigační trasy a rozšířený denní rozvrh obyvatel.
+Připravené další vrstvy: MHD linky a zastávky, další interiéry a výtahy, svoz odpadu, služby (policie, hasiči, nemocnice), další bloky paneláků, názvy ulic, orientační body, navigační trasy a rozšířený denní rozvrh obyvatel.
