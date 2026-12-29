@@ -68,6 +68,20 @@ jobs:
       - name: Sync bundled web app into Android
         run: npx --no-install cap sync android
 
+      - name: Set Android version name
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle")
+          content = gradle_file.read_text()
+          updated, count = re.subn(r'versionName\s+"[^"]+"', 'versionName "1.0.0"', content, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate Android versionName in app/build.gradle")
+          gradle_file.write_text(updated)
+          PY
+
       - name: Assemble debug APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug
@@ -75,16 +89,16 @@ jobs:
       - name: Prepare APK and checksum
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk release/Movement-Animset-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/Friendly-Potato-debug.apk
           cd release
-          sha256sum Movement-Animset-debug.apk > SHA256SUMS.txt
+          sha256sum Friendly-Potato-debug.apk > SHA256SUMS.txt
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Movement-Animset-Android-APK
+          name: Friendly-Potato-Android-APK
           path: |
-            release/Movement-Animset-debug.apk
+            release/Friendly-Potato-debug.apk
             release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
