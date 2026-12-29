@@ -152,6 +152,7 @@ import { createApartmentsAndElevatorsVisuals } from './apartmentsAndElevators';
 import { collectSceneLods, updateSceneLods, warmupSceneViews } from './sceneWarmup';
 
 interface SandboxViewportProps {
+  worldSeed?: string;
   simRef: React.MutableRefObject<LocomotionState>;
   configRef: React.MutableRefObject<MovementConfig>;
   cameraSettings: StudioCameraSettings;
@@ -294,6 +295,7 @@ function loadBookmarks(): Record<number, CameraBookmark> {
 }
 
 export const SandboxViewport: React.FC<SandboxViewportProps> = ({
+  worldSeed = '0042-A',
   simRef,
   configRef,
   cameraSettings,
@@ -401,6 +403,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const lastEventIdRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
   const livingWorldRef = useRef<LivingWorldState | null>(null);
+  const resetLivingWorldRef = useRef<((seedCode: string) => void) | null>(null);
+  const activeWorldSeedRef = useRef(worldSeed);
   const vehicleSysRef = useRef<VehicleSystemState>(createVehicleSystem());
   const combatSysRef = useRef<CombatSystemState | null>(null);
   const [vehicleHudSnap, setVehicleHudSnap] = useState<VehicleHudSnapshot>(() => {
@@ -983,7 +987,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const course = buildDemoCourse(maxAniso);
     scene.add(course.group);
 
-    const livingWorld = createInitialLivingWorld();
+    const livingWorld = createInitialLivingWorld(activeWorldSeedRef.current);
     livingWorldRef.current = livingWorld;
     const livingVisuals = createLivingWorldVisuals(livingWorld);
     livingVisuals.sync(livingWorld);
@@ -991,6 +995,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const combatSys = createCombatSystem(livingWorld);
     combatSysRef.current = combatSys;
+    resetLivingWorldRef.current = (seedCode: string) => {
+      if (seedCode === activeWorldSeedRef.current) return;
+      const nextWorld = createInitialLivingWorld(seedCode);
+      Object.assign(livingWorld, nextWorld);
+      activeWorldSeedRef.current = seedCode;
+      livingVisuals.sync(livingWorld, combatSys);
+    };
 
     const vehicleSys = vehicleSysRef.current;
     const drivableCars = createDrivableCarsVisuals(vehicleSys);
@@ -3352,11 +3363,16 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       targetRingMat.dispose();
       envTex.dispose();
       atmosphere.dispose();
+      resetLivingWorldRef.current = null;
       livingWorldRef.current = null;
       particlesRef.current = null;
       renderer.dispose();
     };
   }, [simRef, configRef, cameraSettingsRef]);
+
+  useEffect(() => {
+    resetLivingWorldRef.current?.(worldSeed);
+  }, [worldSeed]);
 
   const handleInteractStation = (itemId: string) => {
     proceduralAudio.unlock();

@@ -1,7 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, findBuildingAt } from './locomotion';
-import { createInitialLivingWorld, stepLivingWorld } from './livingWorld';
+import { createInitialLivingWorld, isOnTrafficLane, stepLivingWorld } from './livingWorld';
+
+test('traffic-lane detection covers the avenue and all eight residential road axes', () => {
+  assert.equal(isOnTrafficLane(0, 4.4), true, 'main avenue carriageway is detected');
+  assert.equal(isOnTrafficLane(0, 8.0), false, 'sidewalk beyond the avenue is not a traffic lane');
+  for (const route of DISTRICT_TRAFFIC_ROUTES) {
+    const along = (route.min + route.max) * 0.5;
+    const x = route.axis === 'x' ? along : route.center;
+    const z = route.axis === 'x' ? route.center : along;
+    assert.equal(isOnTrafficLane(x, z), true, `${route.id} centre is a road lane`);
+    const outsideAcross = route.center + DISTRICT_STREETS.width * 0.5 + 0.45;
+    const outsideX = route.axis === 'x' ? along : outsideAcross;
+    const outsideZ = route.axis === 'x' ? outsideAcross : along;
+    assert.equal(isOnTrafficLane(outsideX, outsideZ), false, `${route.id} sidewalk is not a road lane`);
+  }
+});
+
+test('world seed deterministically changes ambient population placement and initial time', () => {
+  const first = createInitialLivingWorld('CRT-09');
+  const same = createInitialLivingWorld('CRT-09');
+  const different = createInitialLivingWorld('0042-A');
+  assert.equal(first.timeOfDayHours, same.timeOfDayHours);
+  assert.deepEqual(first.pigeons.map((p) => [p.x, p.z]), same.pigeons.map((p) => [p.x, p.z]));
+  assert.notDeepEqual(first.pigeons.map((p) => [p.x, p.z]), different.pigeons.map((p) => [p.x, p.z]));
+  assert.notEqual(first.timeOfDayHours, different.timeOfDayHours);
+});
 
 test('living world spawns exact requested entity counts', () => {
   const world = createInitialLivingWorld();

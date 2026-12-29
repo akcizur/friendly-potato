@@ -85,7 +85,8 @@ export const DISTRICT_PANELAKS = [
 
 export const DISTRICT_TREES = [
   { x: -40, z: -24.5, scale: 0.9 }, { x: 0, z: -24.5, scale: 1.05 }, { x: 40, z: -24.5, scale: 0.92 },
-  { x: -40, z: 35, scale: 1.0 }, { x: 0, z: 35, scale: 0.94 }, { x: 40, z: 35, scale: 1.08 },
+  // Keep the south row in the courtyard between z=21 and z=29, clear of the panelaks at z=37.
+  { x: -40, z: 24.5, scale: 1.0 }, { x: 0, z: 24.5, scale: 0.94 }, { x: 40, z: 24.5, scale: 1.08 },
 ] as const;
 
 export const DISTRICT_RECYCLING_STATIONS = [

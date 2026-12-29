@@ -1,4 +1,4 @@
-import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
+import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, WORLD_BOUND_X, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
 import {
   CAR_SPECS_BY_ID,
   CAT_SPEC,
@@ -240,6 +240,26 @@ function getCarVelocity(car: CarEntity): { vx:number; vz:number } {
 }
 function getRouteKey(car: CarEntity): string { return car.routeId ?? 'main_avenue'; }
 
+/** True only while a point occupies a mapped vehicle carriageway (main or residential). */
+export function isOnTrafficLane(x: number, z: number): boolean {
+  const avenue = Math.abs(z - COURSE.road.centerZ) <= COURSE.road.width * 0.5 && Math.abs(x) <= WORLD_BOUND_X;
+  if (avenue) return true;
+  return DISTRICT_TRAFFIC_ROUTES.some((route) => {
+    const along = route.axis === 'x' ? x : z;
+    const across = route.axis === 'x' ? z : x;
+    return along >= route.min && along <= route.max && Math.abs(across - route.center) <= DISTRICT_STREETS.width * 0.5;
+  });
+}
+
+function hashSeedCode(code: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < code.length; i++) {
+    hash ^= code.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 2147483646) + 1;
+}
+
 export type LivingTargetKind = 'npc' | 'dog' | 'cat' | 'car';
 
 export interface LivingInteractTarget {
@@ -298,7 +318,8 @@ function seededRand(seed: { v: number }): number {
   return (seed.v - 1) / 2147483646;
 }
 
-export function createInitialLivingWorld(): LivingWorldState {
+export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState {
+  const worldSeed = hashSeedCode(seedCode);
   const npcs: NpcEntity[] = [
     // 1. Dog owner #1 — Petr (Panelák A lobby <-> clear North promenade <-> West crosswalk <-> South promenade)
     {
@@ -874,7 +895,7 @@ export function createInitialLivingWorld(): LivingWorldState {
   ];
 
   // 12 pigeons gathered in 3 flocks of 4 around clear sidewalk/plaza areas
-  const seed = { v: 20261225 };
+  const seed = { v: worldSeed };
   const flockCenters = [
     { x: -1.2, z: -0.1 }, // clear plaza in front of Potraviny
     { x: 9.8, z: -0.2 },  // clear plaza in front of Pekárna
@@ -986,7 +1007,7 @@ export function createInitialLivingWorld(): LivingWorldState {
   }
 
   return {
-    timeOfDayHours: 18.25,
+    timeOfDayHours: 18.25 + (worldSeed % 3600) / 2400,
     npcs,
     dogs,
     cars,
@@ -1057,7 +1078,7 @@ export function stepLivingWorld(
     const dist = Math.hypot(dx, dz);
 
     // Dynamic spontaneous pause / pace / direction-change brain (never pauses on road or during obstacle detour!)
-    const onRoadNow = npc.z > 1.4 && npc.z < 7.4;
+    const onRoadNow = isOnTrafficLane(npc.x, npc.z);
     const detourActive = (npc.detourTimer ?? 0) > 0;
     npc.paceTimer = (npc.paceTimer ?? 4.0) - dt;
     if (npc.paceTimer <= 0) {
@@ -1783,8 +1804,8 @@ export function stepLivingWorld(
       const r = 0.55 + ((attempt * 0.39) % 1.45);
       const tx = homeX + Math.cos(a) * r;
       const tz = homeZ + Math.sin(a) * r;
-      // Never land directly in the active car lanes (z in 1.7..7.1)
-      if (tz > 1.7 && tz < 7.1) continue;
+      // Avoid every shared carriageway, including north/south connector streets.
+      if (isOnTrafficLane(tx, tz)) continue;
       if (isPositionClear(tx, tz, 0.28, true)) {
         return { x: tx, z: tz };
       }
@@ -1954,6 +1975,8 @@ export function stepLivingWorld(
           p.stateTimer = 1.8 + (i % 4) * 0.65;
         } else {
           const step = Math.min(dist, 0.52 * dt);
+          const previousX = p.x;
+          const previousZ = p.z;
           const solved = resolveWorldObstacles(
             p.x + (dx / dist) * step,
             p.z + (dz / dist) * step,
@@ -1964,7 +1987,9 @@ export function stepLivingWorld(
           );
           p.x = solved.x;
           p.z = solved.z;
-          if (solved.hit || (p.z > 1.65 && p.z < 7.15)) {
+          if (solved.hit || isOnTrafficLane(p.x, p.z)) {
+            p.x = previousX;
+            p.z = previousZ;
             const safe = pickClearPigeonSpot(p.homeX, p.homeZ, p.peckPhase + i * 1.4);
             p.targetX = safe.x;
             p.targetZ = safe.z;

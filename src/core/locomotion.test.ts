@@ -146,6 +146,11 @@ test('street grid, sidewalks, trees and recycling points keep clear of every bui
   for (const tree of DISTRICT_TREES) {
     assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(tree.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
     assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(tree.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
+    for (const building of ALL_BUILDING_DEFS) {
+      const gapX = Math.max(0, building.xMin - tree.x, tree.x - building.xMax);
+      const gapZ = Math.max(0, building.zMin - tree.z, tree.z - building.zMax);
+      assert.ok(Math.hypot(gapX, gapZ) > tree.scale * 1.65, `tree at ${tree.x},${tree.z} clears ${building.name}`);
+    }
   }
   for (const lamp of DISTRICT_STREET_LAMPS) {
     assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(lamp.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.18), `lamp at ${lamp.x},${lamp.z} clears horizontal traffic`);

@@ -167,6 +167,29 @@ function loadTimeOfDay(): number {
   }
 }
 
+const WORLD_SEED_STORAGE_KEY = 'friendly_potato_world_seed_v1';
+const CRT_SCANLINES_STORAGE_KEY = 'friendly_potato_crt_scanlines_v1';
+const CRT_NOISE_STORAGE_KEY = 'friendly_potato_crt_noise_v1';
+
+function loadWorldSeed(): string {
+  try {
+    const raw = window.localStorage.getItem(WORLD_SEED_STORAGE_KEY);
+    const cleaned = (raw ?? '0042-A').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    return cleaned.length >= 2 ? cleaned : '0042-A';
+  } catch {
+    return '0042-A';
+  }
+}
+
+function loadStoredFlag(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : raw === 'true';
+  } catch {
+    return fallback;
+  }
+}
+
 function loadClipOverrides(): CustomClipOverride[] {
   try {
     const raw = localStorage.getItem(CLIP_OVERRIDES_KEY);
@@ -302,6 +325,14 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [resetToken, setResetToken] = useState(0);
   const [menuIndex, setMenuIndex] = useState(0);
+  const [worldSeed, setWorldSeed] = useState<string>(loadWorldSeed);
+  const [seedDraft, setSeedDraft] = useState<string>(loadWorldSeed);
+  const [seedModalOpen, setSeedModalOpen] = useState(false);
+  const [crtOptionsOpen, setCrtOptionsOpen] = useState(false);
+  const [crtScanlines, setCrtScanlines] = useState<boolean>(() => loadStoredFlag(CRT_SCANLINES_STORAGE_KEY, true));
+  const [crtNoise, setCrtNoise] = useState<boolean>(() => loadStoredFlag(CRT_NOISE_STORAGE_KEY, true));
+  const [terminalDialog, setTerminalDialog] = useState<{ title: string; body: string } | null>(null);
+  const menuTouchStartYRef = useRef<number | null>(null);
   const [inputDevice, setInputDevice] = useState<InputDevice>(detectInitialInputDevice);
   const [gamepadProfile, setGamepadProfile] = useState<GamepadProfile>('generic');
   const [gamepadConnected, setGamepadConnected] = useState(false);
@@ -380,6 +411,16 @@ export default function App() {
   const subtitleIdRef = useRef<number>(1);
   const exportGlbTriggerRef = useRef<(() => Promise<void>) | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => buildHudSnapshot(simRef.current));
+
+  useEffect(() => {
+    try { window.localStorage.setItem(WORLD_SEED_STORAGE_KEY, worldSeed); } catch { /* storage can be disabled */ }
+  }, [worldSeed]);
+  useEffect(() => {
+    try { window.localStorage.setItem(CRT_SCANLINES_STORAGE_KEY, String(crtScanlines)); } catch { /* storage can be disabled */ }
+  }, [crtScanlines]);
+  useEffect(() => {
+    try { window.localStorage.setItem(CRT_NOISE_STORAGE_KEY, String(crtNoise)); } catch { /* storage can be disabled */ }
+  }, [crtNoise]);
 
   const showDeviceToast = useCallback((msg: string) => {
     setDeviceToast(msg);
@@ -982,6 +1023,18 @@ export default function App() {
     setMuted(proceduralAudio.toggleMute());
   }, []);
 
+  const handleApplySeed = useCallback(() => {
+    const normalized = seedDraft.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    if (normalized.length < 2) {
+      showDeviceToast('SEED CODE MUST CONTAIN AT LEAST 2 CHARACTERS');
+      return;
+    }
+    setWorldSeed(normalized);
+    setSeedDraft(normalized);
+    setSeedModalOpen(false);
+    showDeviceToast(`WORLD SEED ${normalized} LOADED`);
+  }, [seedDraft, showDeviceToast]);
+
   const handleUpdateConfig = useCallback((patch: Partial<MovementConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -1048,41 +1101,46 @@ export default function App() {
           handleStartMode('game');
           break;
         case 1:
-          handleStartMode('build');
+          setSeedDraft(worldSeed);
+          setSeedModalOpen(true);
           break;
         case 2:
-          handleOpenMenuDrawer('settings');
+          setTerminalDialog({ title: 'TRAFFIC // MED', body: 'Autonomní doprava je aktivní. Simulace obsahuje 20 vozidel na osmi obousměrných obytných trasách a hlavní třídě. Vozidla dodržují jízdní pruhy a dávají přednost chodcům na přechodech.' });
           break;
         case 3:
-          handleOpenMenuDrawer('animator');
+          setTerminalDialog({ title: 'LIVING NPC // ON', body: 'Živá čtvrť běží: 15 obyvatel s denními rutinami, 2 psi na vodítku, 3 kočky a 12 holubů. Postavy reagují na hráče, provoz a překážky.' });
           break;
         case 4:
-          handleOpenMenuDrawer('catalog');
+          setCrtOptionsOpen(true);
           break;
         case 5:
-          handleOpenMenuDrawer('story');
-          break;
-        case 6:
-          handleOpenMenuDrawer('package');
-          break;
-        case 7:
-          handleOpenMenuDrawer('checklist');
-          break;
-        case 8:
-          void handleDownloadZip();
+          setTerminalDialog({ title: 'EXIT // SYSTEM', body: 'Hra běží v prohlížeči. Z bezpečnostních důvodů nemůže stránka spolehlivě zavřít kartu; ukonči ji zavřením panelu prohlížeče.' });
           break;
       }
     },
-    [handleStartMode, handleOpenMenuDrawer, handleDownloadZip]
+    [handleStartMode, worldSeed]
   );
 
   // Global keyboard shortcuts (editing drawers strictly scoped to Main Menu!)
   useEffect(() => {
-    const MENU_ITEM_COUNT = 9;
+    const MENU_ITEM_COUNT = 6;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((v) => !v);
+        return;
+      }
+
+      if (gameMode === 'title' && (seedModalOpen || crtOptionsOpen || terminalDialog)) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setSeedModalOpen(false);
+          setCrtOptionsOpen(false);
+          setTerminalDialog(null);
+        } else if (seedModalOpen && e.key === 'Enter') {
+          e.preventDefault();
+          handleApplySeed();
+        }
         return;
       }
 
@@ -1229,7 +1287,11 @@ export default function App() {
     menuIndex,
     keybindModalOpen,
     commandPaletteOpen,
+    seedModalOpen,
+    crtOptionsOpen,
+    terminalDialog,
     executeMenuIndex,
+    handleApplySeed,
     handleOpenMenuDrawer,
     handleToggleGameplayPanel,
     handleUseQuickSlot,
@@ -1397,34 +1459,12 @@ export default function App() {
     onClick: () => void;
     disabled?: boolean;
   }> = [
-    {
-      idx: 0,
-      label: 'SPUSTIT HRU',
-      tag: '--START->',
-      dataAttr: { 'data-start': 'true' },
-      onClick: () => handleStartMode('game'),
-    },
-    {
-      idx: 1,
-      label: 'REŽIM STAVBY',
-      tag: '--BUILD->',
-      dataAttr: { 'data-start-build': 'true' },
-      onClick: () => handleStartMode('build'),
-    },
-    ...MENU_DRAWER_TABS.map((tab, i) => ({
-      idx: i + 2,
-      label: tab.label.toUpperCase(),
-      tag: tab.tag,
-      dataAttr: { 'data-menu-tab': tab.id },
-      onClick: () => handleOpenMenuDrawer(tab.id),
-    })),
-    {
-      idx: 8,
-      label: downloading ? 'PŘIPRAVUJI ZIP…' : 'EXPORT ZIP',
-      tag: '--ZIP-->',
-      onClick: () => void handleDownloadZip(),
-      disabled: downloading,
-    },
+    { idx: 0, label: 'START WORLD', tag: 'READY', dataAttr: { 'data-start': 'true' }, onClick: () => handleStartMode('game') },
+    { idx: 1, label: 'LOAD SEED', tag: worldSeed, dataAttr: { 'data-load-seed': 'true' }, onClick: () => { setSeedDraft(worldSeed); setSeedModalOpen(true); } },
+    { idx: 2, label: 'TRAFFIC', tag: 'MED', dataAttr: { 'data-traffic-status': 'true' }, onClick: () => setTerminalDialog({ title: 'TRAFFIC // MED', body: 'Autonomní doprava je aktivní: 20 vozidel, osm obousměrných obytných tras a hlavní třída. Auta zpomalují před chodci a drží se pravostranného provozu.' }) },
+    { idx: 3, label: 'LIVING NPC', tag: 'ON', dataAttr: { 'data-living-npc-status': 'true' }, onClick: () => setTerminalDialog({ title: 'LIVING NPC // ON', body: 'Aktivní populace: 15 obyvatel, 2 psi, 3 kočky a 12 holubů. Obyvatelé mají denní rutiny a reagují na překážky i okolní provoz.' }) },
+    { idx: 4, label: 'OPTIONS', tag: 'CFG', dataAttr: { 'data-options': 'true' }, onClick: () => setCrtOptionsOpen(true) },
+    { idx: 5, label: 'EXIT', tag: 'ESC', dataAttr: { 'data-exit': 'true' }, onClick: () => setTerminalDialog({ title: 'EXIT // SYSTEM', body: 'Hra běží v prohlížeči. Zavření celé karty je řízeno prohlížečem; ukonči ji zavřením panelu.' }) },
   ];
 
   const paletteCommands: CommandItem[] = [
@@ -1486,9 +1526,12 @@ export default function App() {
       data-play-mode={playMode}
       data-active-drawer={activeDrawer}
       data-input-device={inputDevice}
+      data-crt-scanlines={crtScanlines ? 'true' : 'false'}
+      data-crt-noise={crtNoise ? 'true' : 'false'}
     >
       {/* Always-live full-bleed 3D gameplay canvas */}
       <SandboxViewport
+        worldSeed={worldSeed}
         simRef={simRef}
         configRef={configRef}
         cameraSettings={cameraSettings}
@@ -1539,129 +1582,130 @@ export default function App() {
         }}
       />
 
-      {/* VHS / CRT TERMINAL MAIN MENU */}
+      {/* CRT-09 TERMINAL MAIN MENU */}
       {gameMode === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col overflow-y-auto bg-[#030503] text-[#e9f2e7]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(30,48,31,0.12),transparent_68%)]"
-          />
-
-          {/* Compact terminal controls */}
-          <div className="relative z-10 flex items-start justify-between gap-4 px-5 pt-5 sm:px-8 sm:pt-7">
-            <div className="font-mono text-[9px] leading-relaxed tracking-[0.18em] text-[#9cae9a] sm:text-[10px]">
-              <div>FRIENDLY POTATO · SYSTEM TERMINAL</div>
-              <div className="mt-0.5 text-[#e5f1e2]">
-                SYSTEM STATUS: {sceneReady ? 'READY' : 'INITIALIZING'}
-              </div>
+        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col overflow-y-auto bg-[#030303] text-white">
+          <div className="pointer-events-none absolute inset-0 opacity-35 bg-[linear-gradient(90deg,transparent_49.7%,rgba(255,255,255,0.035)_50%,transparent_50.3%)]" aria-hidden="true" />
+          <header className="relative z-10 flex items-start justify-between gap-3 px-4 pt-4 sm:px-7 sm:pt-6">
+            <div className="pointer-events-auto border border-white/65 bg-black px-3 py-2 font-mono text-[10px] leading-relaxed tracking-[0.16em] sm:text-xs">
+              <div className="font-bold text-white">ENTITIE</div>
+              <div className="text-white/70">SYS // CRT-09</div>
             </div>
-
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-              <span
-                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
-                title="Aktivní vstupní zařízení"
-                aria-label={'Aktivní zařízení: ' + glyphs.deviceLabel}
-              >
-                {shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}
-              </span>
-              <button
-                type="button"
-                onClick={() => setCommandPaletteOpen(true)}
-                aria-label="Otevřít paletu příkazů"
-                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
-              >
-                CTRL+K
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
-                className="crt-utility-pill inline-flex h-8 items-center rounded-full px-3 text-[9px] tracking-wider sm:text-[10px]"
-              >
-                {muted ? 'SFX OFF' : 'SFX ON'}
-              </button>
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+              <span className="crt-utility-pill inline-flex min-h-8 items-center px-3 text-[10px] tracking-wider" title="Aktivní vstupní zařízení">{shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}</span>
+              <button type="button" onClick={() => setCommandPaletteOpen(true)} className="crt-utility-pill min-h-8 px-3 text-[10px]" aria-label="Otevřít paletu příkazů">CTRL+K</button>
+              <button type="button" onClick={handleToggleMute} className="crt-utility-pill min-h-8 px-3 text-[10px]" aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}>CRT AUDIO: {muted ? 'OFF' : 'ON'}</button>
             </div>
+          </header>
+
+          <main className="relative z-10 mx-auto flex w-full max-w-[1050px] flex-1 items-center px-4 py-6 sm:px-7 sm:py-8">
+            <div className="pointer-events-auto grid w-full gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(260px,0.7fr)] lg:gap-8">
+              <section className="min-w-0" data-pixel-ui="main-menu" aria-label="CRT-09 hlavní nabídka">
+                <div className="mb-5 border-2 border-white bg-black px-4 py-4 shadow-[6px_6px_0_rgba(255,255,255,0.18)] sm:px-6 sm:py-5">
+                  <div className="text-[10px] tracking-[0.2em] text-white/70">ENTITIE</div>
+                  <h1 data-pixel-title="hero" className="mt-1 text-[clamp(42px,8vw,82px)] font-bold leading-none tracking-[0.07em] text-white">ENTITIE</h1>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] tracking-[0.13em]"><span>SEED: #{worldSeed}</span><span className={sceneReady ? 'text-white' : 'text-white/60'}>{sceneReady ? 'READY' : 'INITIALIZING'}</span></div>
+                </div>
+
+                <div className="mb-2 flex items-center justify-between border-b border-white/45 pb-2 text-[10px] tracking-[0.18em]"><span>SYS // CRT-09</span><span>WORLD INTERFACE</span></div>
+                <nav className="space-y-2" aria-label="Hlavní menu"
+                  onTouchStart={(event) => { menuTouchStartYRef.current = event.touches[0]?.clientY ?? null; }}
+                  onTouchEnd={(event) => {
+                    const startY = menuTouchStartYRef.current;
+                    menuTouchStartYRef.current = null;
+                    const endY = event.changedTouches[0]?.clientY;
+                    if (startY === null || endY === undefined || Math.abs(endY - startY) < 28) return;
+                    setMenuIndex((current) => (current + (endY < startY ? 1 : 5)) % 6);
+                  }}
+                >
+                  {menuEntries.map((item) => {
+                    const active = menuIndex === item.idx;
+                    return (
+                      <button key={item.idx} type="button" disabled={item.disabled} aria-current={active ? 'true' : undefined}
+                        onMouseEnter={() => setMenuIndex(item.idx)} onFocus={() => setMenuIndex(item.idx)} onClick={item.onClick} {...(item.dataAttr ?? {})}
+                        className={'crt-menu-option flex min-h-[54px] w-full items-center gap-3 border border-white/65 bg-black px-3 text-left text-[clamp(20px,3vw,30px)] font-semibold tracking-[0.06em] text-white transition-colors duration-100 sm:min-h-[60px] sm:px-5 ' + (active ? 'nc-selected' : '')}>
+                        <span className="w-5 shrink-0 text-center text-white">{active ? '▶' : ''}</span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        <span className="shrink-0 border border-white/55 bg-black px-2 py-1 text-[10px] font-normal tracking-[0.12em] text-white/85">{item.disabled ? 'WAIT' : item.tag}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleStartMode('build')} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">BUILD MODE</button>
+                  <button type="button" onClick={() => void handleDownloadZip()} disabled={downloading} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">{downloading ? 'EXPORTING…' : 'EXPORT ZIP'}</button>
+                  <button type="button" onClick={() => handleOpenMenuDrawer('settings')} className="crt-utility-pill px-3 py-2 text-[10px] tracking-wider">ADVANCED CFG</button>
+                </div>
+                <div className="mt-4 border border-white/45 bg-black px-3 py-3 text-[10px] leading-[1.8] tracking-[0.1em] text-white/85 sm:text-xs">
+                  <div className="mb-1 font-bold text-white">▲▼ MOVE　 ENTER SELECT　 SWIPE</div><div>ESC // BACK　　D // COMMS</div>
+                </div>
+              </section>
+
+              <aside className="flex min-w-0 flex-col gap-3" aria-label="Stav systému">
+                <div className="border border-white/75 bg-black p-3 sm:p-4">
+                  <div className="mb-3 flex items-center justify-between border-b border-white/50 pb-2 text-[12px] font-bold tracking-[0.15em]"><span data-pixel-title="panel">LOG [D]</span><span className="text-[10px] text-white/70">{liveClock.time}</span></div>
+                  <div className="space-y-2 text-[11px] leading-relaxed tracking-[0.08em] sm:text-xs">
+                    <div className="flex justify-between gap-3"><span>WORLD: {worldSeed}</span><span className="font-bold">LIVE</span></div>
+                    <div className="flex justify-between gap-3"><span>VEH: {vehicleActive ? 1 : 0}</span><span>NPC: 15</span></div>
+                    <div className="flex justify-between gap-3"><span>SYNC</span><span>{sceneReady ? '100%' : '84%'}</span></div>
+                    <div className="mt-3 border-t border-white/35 pt-3 text-white/70">TRAFFIC: MED · LIVING NPC: ON</div>
+                    <div className="text-white/70">SEED CHANNEL: #{worldSeed}</div>
+                  </div>
+                </div>
+                <div className="border border-white/75 bg-black p-3 sm:p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/50 pb-2"><span data-pixel-title="panel">RADAR</span><span className="text-[10px] text-white/70">SECTOR GRID</span></div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px]"><div className="border border-white/45 bg-black px-2 py-2">X: {String(Math.round(simRef.current.x)).padStart(2, '0')}</div><div className="border border-white/45 bg-black px-2 py-2">Y: {String(Math.round(simRef.current.z)).padStart(2, '0')}</div></div>
+                  <div className="mt-2 border border-white/45 bg-black px-2 py-2 text-[10px] tracking-[0.12em]">SCAN PULSE // {sceneReady ? 'ACTIVE' : 'WAIT'}</div>
+                </div>
+                <div className="mt-auto border border-white/45 bg-black p-3 text-[10px] leading-relaxed tracking-[0.1em] text-white/70">
+                  <div>COMMS [D]　 MENU [ESC]</div><div className="mt-2 flex flex-wrap gap-3 text-white"><span>DEMO</span><span>MENU</span><span>HUD</span><span>SEED</span><span>OPTS</span><span>LOG</span></div><div className="mt-2">AUTO: OFF　 FX JUMP: READY</div>
+                </div>
+              </aside>
+            </div>
+          </main>
+          <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-10 h-1 border-t border-white/45 bg-black" aria-hidden="true" />
+        </div>
+      )}
+
+      {gameMode === 'title' && seedModalOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-label="Načíst seed světa">
+          <div className="crt-modal-panel w-full max-w-[520px] border-2 border-white bg-black p-5 text-white sm:p-7">
+            <div className="mb-5 flex items-start justify-between gap-3"><div><div className="text-[10px] tracking-[0.18em] text-white/65">LOAD SEED</div><h2 data-pixel-title="modal" className="mt-2 text-3xl font-bold">MODAL</h2></div><span className="border border-white/65 px-2 py-1 text-[10px]">CRT-09</span></div>
+            <label htmlFor="world-seed-code" className="mb-2 block text-[12px] font-bold tracking-[0.12em]">WORLD SEED CODE</label>
+            <input id="world-seed-code" autoFocus maxLength={20} value={seedDraft} onChange={(event) => setSeedDraft(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20))} className="crt-input mb-4 w-full border border-white bg-black px-3 py-3 text-xl tracking-[0.12em] text-white outline-none" />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setSeedDraft(`FP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`)} className="crt-utility-pill flex-1 px-3 py-3 text-xs">RANDOM</button>
+              <button type="button" onClick={handleApplySeed} className="crt-utility-pill flex-1 border-2 border-white px-3 py-3 text-xs font-bold">APPLY</button>
+              <button type="button" onClick={() => setSeedModalOpen(false)} className="crt-utility-pill flex-1 px-3 py-3 text-xs">BACK [ESC]</button>
+            </div>
+            <p className="mt-4 text-[10px] leading-relaxed text-white/60">Seed mění deterministické rozmístění holubů a počáteční čas simulace. Rozvržení budov a ulic zůstává stejné.</p>
           </div>
+        </div>
+      )}
 
-          {/* Main terminal content */}
-          <div className="relative z-10 mx-auto flex min-h-0 w-full flex-1 items-center px-5 py-8 sm:px-8 sm:py-10">
-            <section
-              data-pixel-ui="main-menu"
-              className="pointer-events-auto mx-auto w-full max-w-[800px] font-mono"
-              aria-label="Hlavní menu"
-            >
-              <header className="mb-7">
-                <div className="crt-phosphor-title text-[clamp(20px,3.2vw,34px)] font-bold leading-tight tracking-[0.04em]">
-                  &gt; VHS://MENU.EXE
-                </div>
-                <div className="mt-2 text-[9px] tracking-[0.2em] text-[#8e9b89] sm:text-[10px]">
-                  FRIENDLY POTATO / INTERACTIVE BUILD {liveClock.time}
-                </div>
-              </header>
-
-              <div className="mb-5 text-center text-[10px] tracking-[0.22em] text-[#dce8d9] crt-phosphor-soft sm:text-xs">
-                ───────────── MENU ─────────────
-              </div>
-
-              <nav className="space-y-1.5" aria-label="Hlavní menu">
-                {menuEntries.map((item) => {
-                  const active = menuIndex === item.idx;
-                  return (
-                    <button
-                      key={item.idx}
-                      type="button"
-                      disabled={item.disabled}
-                      aria-current={active ? 'true' : undefined}
-                      onMouseEnter={() => setMenuIndex(item.idx)}
-                      onFocus={() => setMenuIndex(item.idx)}
-                      onClick={item.onClick}
-                      {...(item.dataAttr ?? {})}
-                      className={'crt-menu-option flex w-full items-center gap-3 rounded-full px-4 text-left text-[clamp(17px,2.8vw,28px)] tracking-[0.045em] transition-colors duration-100 sm:px-5 ' + (item.idx === 0 ? 'min-h-[64px] sm:min-h-[76px]' : 'min-h-[50px] sm:min-h-[56px]') + ' ' + (active ? 'nc-selected' : '')}
-                    >
-                      <span className="w-4 shrink-0 text-center">{active ? '›' : ''}</span>
-                      <span className={'min-w-0 flex-1 truncate ' + (item.idx === 0 ? 'text-[clamp(34px,5.6vw,56px)] leading-none' : '')}>{item.label}</span>
-                      <span className="shrink-0 text-[9px] tracking-wider opacity-65">
-                        {item.disabled ? 'WAIT' : item.tag.replace(/[<>]/g, '')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="mt-4 text-center text-[9px] tracking-[0.12em] text-[#aeb9aa] crt-phosphor-soft sm:text-[10px]">
-                SELECT: [↑] [↓] KEY&nbsp; | &nbsp;SET: [ENTER] KEY&nbsp; | &nbsp;BACK: [ESC] KEY
-              </div>
-
-              <div
-                data-pixel-ui="terminal-log"
-                className="crt-terminal-log mt-6 min-h-[144px] px-3 py-3 text-[10px] leading-[1.8] sm:px-4 sm:py-3.5 sm:text-[12px]"
-                role="log"
-                aria-live="polite"
-                aria-label="Systémové zprávy"
-              >
-                <div>SCENE INITIALIZATION: <span>{sceneReady ? 'OK' : 'WAIT'}</span></div>
-                <div>
-                  INPUT DEVICE: {glyphs.deviceLabel.toUpperCase()} · AUDIO: {muted ? 'OFF' : 'ON'}
-                </div>
-                <div>
-                  WORLD STATE: {hud.isIndoor ? 'INTERIOR' : 'EXTERIOR'} · TASKS: {hud.completedCount}/{hud.totalStations}
-                </div>
-                <div className="mt-3 text-[#dce8d9]">Napiš HELP pro seznam příkazů.</div>
-              </div>
-
-              <div className="mt-7 flex items-center justify-between gap-4 text-[10px] tracking-[0.12em] text-[#dce8d9] sm:text-xs">
-                <span className="crt-phosphor-soft">
-                  C:\VHS&gt;<span className="crt-cursor ml-1.5" aria-hidden="true" />
-                </span>
-                <span className="text-right text-[#8e9b89]">{liveClock.date}</span>
-              </div>
-              <div className="mt-2 text-[8px] tracking-[0.16em] text-[#788276] sm:text-[9px]">
-                HISTORY: [↑] [↓] IN LINE · ESC = MENU
-              </div>
-            </section>
+      {gameMode === 'title' && crtOptionsOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-label="CRT možnosti">
+          <div className="crt-modal-panel w-full max-w-[560px] border-2 border-white bg-black p-5 text-white sm:p-7">
+            <div className="mb-5 flex items-center justify-between gap-3"><span className="text-[10px] tracking-[0.18em]">OPTIONS</span><h2 data-pixel-title="modal" className="text-3xl font-bold">CFG</h2></div>
+            <div className="space-y-2">
+              <button type="button" onClick={handleToggleMute} className="crt-option-row flex w-full items-center justify-between border border-white/65 bg-black px-3 py-3 text-left text-sm"><span>▶ CRT AUDIO</span><strong>{muted ? 'OFF' : 'ON'}</strong></button>
+              <button type="button" onClick={() => setCrtScanlines((value) => !value)} className="crt-option-row flex w-full items-center justify-between border border-white/65 bg-black px-3 py-3 text-left text-sm"><span>▶ SCANLINES</span><strong>{crtScanlines ? 'ON' : 'OFF'}</strong></button>
+              <button type="button" onClick={() => setCrtNoise((value) => !value)} className="crt-option-row flex w-full items-center justify-between border border-white/65 bg-black px-3 py-3 text-left text-sm"><span>▶ NOISE FX</span><strong>{crtNoise ? 'ON' : 'OFF'}</strong></button>
+              <button type="button" onClick={() => { setCrtOptionsOpen(false); handleOpenMenuDrawer('settings'); }} className="crt-option-row w-full border border-white/65 bg-black px-3 py-3 text-left text-sm">▶ ADVANCED SETTINGS</button>
+            </div>
+            <button type="button" onClick={() => setCrtOptionsOpen(false)} className="crt-utility-pill mt-5 w-full px-3 py-3 text-xs">BACK [ESC]</button>
           </div>
+        </div>
+      )}
 
-          <div aria-hidden="true" className="crt-screen-edge pointer-events-none fixed bottom-[4.5%] left-0 right-0 z-10" />
+      {gameMode === 'title' && terminalDialog && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-label={terminalDialog.title}>
+          <div className="crt-modal-panel w-full max-w-[560px] border-2 border-white bg-black p-5 text-white sm:p-7">
+            <div className="mb-4 text-[10px] tracking-[0.18em] text-white/65">NODE // 09-GRAUB</div>
+            <h2 data-pixel-title="modal" className="mb-4 text-3xl font-bold">{terminalDialog.title}</h2>
+            <p className="border border-white/55 bg-black p-4 text-sm leading-relaxed">{terminalDialog.body}</p>
+            <button type="button" onClick={() => setTerminalDialog(null)} className="crt-utility-pill mt-5 w-full px-3 py-3 text-xs">CLOSE [ESC]</button>
+          </div>
         </div>
       )}
 

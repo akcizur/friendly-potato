@@ -1185,3 +1185,84 @@ input[type="checkbox"].crt-check {
     right: max(8px, env(safe-area-inset-right)) !important;
   }
 }
+
+
+/* CRT-09 presentation: large white pixel titles on square black plates. */
+#root [data-ui-theme="pixel"] button,
+#root [data-ui-theme="pixel"] .crt-utility-pill,
+#root [data-ui-theme="pixel"] .crt-option-row,
+#root [data-ui-theme="pixel"] .keycap,
+#root [data-ui-theme="pixel"] .keycap-red,
+#root [data-ui-theme="pixel"] .keycap-amber {
+  border-radius: 0 !important;
+  background: #050505 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255,255,255,0.72) !important;
+  box-shadow: none !important;
+  font-family: "Pixelify Sans", ui-monospace, monospace !important;
+}
+#root [data-ui-theme="pixel"] button:hover:not(:disabled),
+#root [data-ui-theme="pixel"] .crt-option-row:hover {
+  background: #171717 !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+#root [data-ui-theme="pixel"] button:disabled { opacity: 0.42; cursor: not-allowed !important; }
+#root [data-ui-theme="pixel"] button:focus-visible,
+#root [data-ui-theme="pixel"] input:focus-visible,
+#root [data-ui-theme="pixel"] select:focus-visible,
+#root [data-ui-theme="pixel"] textarea:focus-visible { outline: 2px solid #ffffff !important; outline-offset: 3px; }
+#root [data-ui-theme="pixel"] h1,
+#root [data-ui-theme="pixel"] h2,
+#root [data-ui-theme="pixel"] h3,
+#root [data-ui-theme="pixel"] h4,
+#root [data-ui-theme="pixel"] [data-pixel-title],
+#root [data-ui-theme="pixel"] .crt-phosphor-title {
+  display: inline-block; max-width: 100%; padding: 0.18em 0.38em; overflow-wrap: anywhere;
+  border: 1px solid #ffffff; border-radius: 0 !important; background: #000000 !important; color: #ffffff !important;
+  font-family: "Pixelify Sans", ui-monospace, monospace !important; font-size: clamp(20px, 3.2vw, 36px);
+  font-weight: 700 !important; letter-spacing: 0.07em; line-height: 1.12; text-shadow: none !important;
+  text-transform: uppercase; box-shadow: 4px 4px 0 rgba(255,255,255,0.16);
+}
+#root [data-ui-theme="pixel"] [data-pixel-title="hero"] { display: block; width: fit-content; font-size: clamp(42px, 8vw, 82px); line-height: 0.98; }
+#root [data-ui-theme="pixel"] [data-pixel-title="panel"],
+#root [data-ui-theme="pixel"] [data-pixel-title="modal"] { font-size: clamp(19px, 2.5vw, 28px); }
+#root [data-ui-theme="pixel"] .crt-menu-option {
+  min-width: 0; border: 1px solid rgba(255,255,255,0.72) !important; border-radius: 0 !important;
+  background: #000000 !important; color: #ffffff !important; font-family: "Pixelify Sans", ui-monospace, monospace !important;
+  box-shadow: none !important; text-shadow: none !important;
+}
+#root [data-ui-theme="pixel"] .crt-menu-option.nc-selected,
+#root [data-ui-theme="pixel"] .crt-menu-option[aria-current="true"] {
+  border: 2px solid #ffffff !important; background: #111111 !important; color: #ffffff !important;
+  box-shadow: inset 5px 0 0 #ffffff !important;
+}
+#root [data-ui-theme="pixel"] .crt-terminal-log,
+#root [data-ui-theme="pixel"] .nc-window,
+#root [data-ui-theme="pixel"] .nc-panel,
+#root [data-ui-theme="pixel"] .nc-box,
+#root [data-ui-theme="pixel"] .crt-panel,
+#root [data-ui-theme="pixel"] .hud-surface,
+#root [data-ui-theme="pixel"] .sat-panel,
+#root [data-ui-theme="pixel"] .crt-modal-panel {
+  border: 1px solid rgba(255,255,255,0.78) !important; border-radius: 0 !important;
+  background: #000000 !important; color: #ffffff !important; box-shadow: none !important;
+}
+#root [data-ui-theme="pixel"] .crt-input,
+#root [data-ui-theme="pixel"] input,
+#root [data-ui-theme="pixel"] textarea,
+#root [data-ui-theme="pixel"] select {
+  border-radius: 0 !important; border-color: #ffffff !important; background: #000000 !important;
+  color: #ffffff !important; font-family: "Pixelify Sans", ui-monospace, monospace !important;
+}
+#root [data-ui-theme="pixel"] .crt-phosphor-soft { color: #ffffff !important; text-shadow: none !important; }
+[data-crt-scanlines="true"]::before {
+  content: ""; position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.028) 0 1px, transparent 1px 3px);
+}
+[data-crt-noise="true"]::after {
+  content: ""; position: fixed; inset: 0; z-index: 81; pointer-events: none; opacity: 0.045;
+  background-image: repeating-radial-gradient(circle at 20% 20%, rgba(255,255,255,0.48) 0 0.45px, transparent 0.8px 2.5px);
+  background-size: 4px 4px;
+}
+
