@@ -3,6 +3,8 @@ import {
   ALL_BUILDING_DEFS,
   COURSE,
   DISTRICT_GARAGES,
+  DISTRICT_PARKED_CARS,
+  DISTRICT_PARKING_LOTS,
   DISTRICT_RECYCLING_STATIONS,
   DISTRICT_STREETS,
   DISTRICT_TREES,
@@ -131,6 +133,12 @@ export const CityRadar: React.FC<CityRadarProps> = ({
                 return <rect key={`avenue-crossing-${crossingX}-${stripe}`} x={p.x - 0.32} y={p.y - COURSE.road.width * METERS_TO_PIXELS * 0.5} width="0.64" height={COURSE.road.width * METERS_TO_PIXELS} fill="#f1eee5" opacity="0.92" />;
               })
             )}
+            {DISTRICT_STREETS.vertical.flatMap((streetX) =>
+              Array.from({ length: 5 }, (_, stripe) => {
+                const p = pointOnMap(streetX, COURSE.road.centerZ + (stripe - 2) * 0.42, playerX, playerZ);
+                return <rect key={`avenue-connector-crossing-${streetX}-${stripe}`} x={p.x - DISTRICT_STREETS.width * METERS_TO_PIXELS * 0.5} y={p.y - 0.32} width={DISTRICT_STREETS.width * METERS_TO_PIXELS} height="0.64" fill="#f1eee5" opacity="0.92" />;
+              })
+            )}
             {ALL_BUILDING_DEFS.map((building) => {
               const topLeft = pointOnMap(building.xMin, building.zMin, playerX, playerZ);
               const bottomRight = pointOnMap(building.xMax, building.zMax, playerX, playerZ);
@@ -159,6 +167,16 @@ export const CityRadar: React.FC<CityRadarProps> = ({
               const width = garage.width * METERS_TO_PIXELS;
               const height = garage.depth * METERS_TO_PIXELS;
               return <rect key={garage.id} x={p.x - width * 0.5} y={p.y - height * 0.5} width={width} height={height} rx="1" fill="#74624f" stroke="#d5c5a6" strokeWidth="1" />;
+            })}
+            {DISTRICT_PARKING_LOTS.map((lot) => {
+              const p = pointOnMap(lot.x, lot.z, playerX, playerZ);
+              const width = lot.width * METERS_TO_PIXELS;
+              const height = lot.depth * METERS_TO_PIXELS;
+              return <rect key={lot.id} x={p.x - width * 0.5} y={p.y - height * 0.5} width={width} height={height} fill="#777d80" stroke="#d7d9d3" strokeWidth="0.7" opacity="0.9" />;
+            })}
+            {DISTRICT_PARKED_CARS.map((car) => {
+              const p = pointOnMap(car.x, car.z, playerX, playerZ);
+              return <rect key={car.id} x={p.x - 4.2} y={p.y - 2.0} width="8.4" height="4" rx="0.8" fill="#aab5bd" stroke="#e9eee9" strokeWidth="0.7" />;
             })}
             {DISTRICT_TREES.map((tree, index) => {
               const p = pointOnMap(tree.x, tree.z, playerX, playerZ);
