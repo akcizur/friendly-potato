@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSE, DISTRICT_BUILDING_DEFS, DISTRICT_GARAGES, DISTRICT_PANELAKS, DISTRICT_PARKED_CARS, DISTRICT_PARKING_LOTS, DISTRICT_RECYCLING_STATIONS, DISTRICT_STREETS, DISTRICT_TREES, STREET_LAMP_PLACEMENTS, type BuildingDef } from '../core/locomotion';
+import { COURSE, DISTRICT_BUILDING_DEFS, DISTRICT_CITY_BUILDINGS, DISTRICT_GARAGES, DISTRICT_PANELAKS, DISTRICT_PARKED_CARS, DISTRICT_PARKING_LOTS, DISTRICT_RECYCLING_STATIONS, DISTRICT_STREETS, DISTRICT_TREES, STREET_LAMP_PLACEMENTS, WORLD_BOUND_X, WORLD_BOUND_Z, type BuildingDef } from '../core/locomotion';
 import { createPropPalette, createStreetLamp, type PropResources } from './proceduralProps';
 import { patchPbrMaterial } from './shaderEnhancements';
 import {
@@ -171,7 +171,10 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   };
 
   // --- 1. Ground Meadow Lot with clean plain-color low-poly grass blocks ---
-  const groundMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(180, 180)), groundMat);
+  const groundMesh = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(WORLD_BOUND_X * 2 + 24, WORLD_BOUND_Z * 2 + 24)),
+    groundMat
+  );
   groundMesh.rotation.x = -Math.PI / 2;
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
@@ -192,13 +195,13 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   const road = COURSE.road;
   const swN = COURSE.sidewalkNorth;
   const swS = COURSE.sidewalkSouth;
-  const roadLen = 150;
+  const roadLen = WORLD_BOUND_X * 2 + 16;
 
   addBox(roadLen, 0.05, road.width, 0, 0.0, road.centerZ, asphaltMat, false, true);
   // Subtle drainage curb strips + road lane markings (cleanly elevated above asphalt top 0.025 & AO 0.029)
   addBox(roadLen, 0.008, 0.11, 0, 0.041, road.zMin + 0.24, lanePaintMat, false, true);
   addBox(roadLen, 0.008, 0.11, 0, 0.041, road.zMax - 0.24, lanePaintMat, false, true);
-  for (let dx = -68; dx <= 68; dx += 4.2) {
+  for (let dx = -WORLD_BOUND_X + 4; dx <= WORLD_BOUND_X - 4; dx += 4.2) {
     const nearCw = road.crosswalkXs.some((cx) => Math.abs(dx - cx) < road.crosswalkHalfX + 1.4);
     if (nearCw) continue;
     addBox(1.9, 0.008, 0.14, dx, 0.041, road.centerZ, lanePaintMat, false, true);
@@ -260,23 +263,28 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
 
   // Neighborhood grid: narrow residential streets with curbs, sidewalks and dashed center lines.
   // These dimensions are also consumed by locomotion and traffic surface sampling.
-  const districtSpan = 104;
+  const districtSpanX = WORLD_BOUND_X * 2;
+  const districtSpanZ = WORLD_BOUND_Z * 2;
   const localRoadWidth = DISTRICT_STREETS.width;
   for (const z of DISTRICT_STREETS.horizontal) {
-    addBox(districtSpan, 0.05, localRoadWidth, 0, 0.0, z, asphaltMat, false, true);
-    addBox(districtSpan, 0.08, 0.16, 0, 0.04, z - localRoadWidth * 0.5, curbMat, true, true);
-    addBox(districtSpan, 0.08, 0.16, 0, 0.04, z + localRoadWidth * 0.5, curbMat, true, true);
-    for (let x = -50; x <= 50; x += 8) addBox(3.2, 0.008, 0.08, x, 0.041, z, lanePaintMat, false, true);
-    addBox(districtSpan, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
-    addBox(districtSpan, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
+    addBox(districtSpanX, 0.05, localRoadWidth, 0, 0.0, z, asphaltMat, false, true);
+    addBox(districtSpanX, 0.08, 0.16, 0, 0.04, z - localRoadWidth * 0.5, curbMat, true, true);
+    addBox(districtSpanX, 0.08, 0.16, 0, 0.04, z + localRoadWidth * 0.5, curbMat, true, true);
+    for (let x = -WORLD_BOUND_X + 4; x <= WORLD_BOUND_X - 4; x += 8) {
+      addBox(3.2, 0.008, 0.08, x, 0.041, z, lanePaintMat, false, true);
+    }
+    addBox(districtSpanX, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
+    addBox(districtSpanX, 0.08, DISTRICT_STREETS.sidewalkWidth, 0, 0.04, z + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, sidewalkMat, false, true);
   }
   for (const x of DISTRICT_STREETS.vertical) {
-    addBox(localRoadWidth, 0.05, districtSpan, x, 0.0, 0, asphaltMat, false, true);
-    addBox(0.16, 0.08, districtSpan, x - localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
-    addBox(0.16, 0.08, districtSpan, x + localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
-    for (let z = -50; z <= 50; z += 8) addBox(0.08, 0.008, 3.2, x, 0.041, z, lanePaintMat, false, true);
-    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpan, x - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
-    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpan, x + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
+    addBox(localRoadWidth, 0.05, districtSpanZ, x, 0.0, 0, asphaltMat, false, true);
+    addBox(0.16, 0.08, districtSpanZ, x - localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
+    addBox(0.16, 0.08, districtSpanZ, x + localRoadWidth * 0.5, 0.04, 0, curbMat, true, true);
+    for (let z = -WORLD_BOUND_Z + 4; z <= WORLD_BOUND_Z - 4; z += 8) {
+      addBox(0.08, 0.008, 3.2, x, 0.041, z, lanePaintMat, false, true);
+    }
+    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpanZ, x - localRoadWidth * 0.5 - DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
+    addBox(DISTRICT_STREETS.sidewalkWidth, 0.08, districtSpanZ, x + localRoadWidth * 0.5 + DISTRICT_STREETS.sidewalkWidth * 0.5, 0.04, 0, sidewalkMat, false, true);
   }
   for (const z of DISTRICT_STREETS.horizontal) {
     for (const x of DISTRICT_STREETS.vertical) {
