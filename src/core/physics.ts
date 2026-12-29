@@ -119,7 +119,7 @@ export function computeStoppingDistance(
 /** Friction coefficient for a named surface from sampleGround(). */
 export function getFrictionForSurface(surfaceName: string): number {
   const s = surfaceName.toLowerCase();
-  if (s.includes('silnice')) return SURFACE_FRICTION.asphalt;
+  if (s.includes('silnice') || s.includes('parkoviště')) return SURFACE_FRICTION.asphalt;
   if (s.includes('přechod')) return SURFACE_FRICTION.crosswalk;
   if (s.includes('chodník')) return SURFACE_FRICTION.sidewalk;
   if (s.includes('zeleň')) return SURFACE_FRICTION.grass;

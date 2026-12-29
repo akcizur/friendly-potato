@@ -30,37 +30,57 @@ export const DISTRICT_STREETS = {
   sidewalkWidth: 1.8,
 } as const;
 
+export const MAIN_ROAD_CENTER_Z = 4.4;
+export const MAIN_ROAD_CROSSWALK_XS = [-34, -26, -6, 6, 26, 34] as const;
+
 export interface DistrictTrafficRoute {
   id: string;
-  centerZ: number;
-  minX: number;
-  maxX: number;
-  eastLaneOffset: number;
-  westLaneOffset: number;
-  crossingXs: readonly number[];
+  axis: 'x' | 'z';
+  /** Perpendicular road center: Z for X-routes, X for Z-routes. */
+  center: number;
+  min: number;
+  max: number;
+  positiveLaneOffset: number;
+  negativeLaneOffset: number;
+  crossings: readonly number[];
 }
 
-/** Local traffic uses bounded street edges between junctions from the shared street grid. */
+/** Four east/west streets and four north/south connectors, all two-way. */
 export const DISTRICT_TRAFFIC_ROUTES: readonly DistrictTrafficRoute[] = [
-  // Right-hand traffic: eastbound vehicles use the south (+Z) lane and westbound the north (-Z) lane.
-  { id: 'residential_north', centerZ: DISTRICT_STREETS.horizontal[0], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
-  { id: 'residential_north_inner', centerZ: DISTRICT_STREETS.horizontal[1], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
-  { id: 'residential_south', centerZ: DISTRICT_STREETS.horizontal[2], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
-  { id: 'residential_south_inner', centerZ: DISTRICT_STREETS.horizontal[3], minX: -WORLD_BOUND_X + 2, maxX: WORLD_BOUND_X - 2, eastLaneOffset: 0.8, westLaneOffset: -0.8, crossingXs: DISTRICT_STREETS.vertical },
-];
+  { id: 'residential_north', axis: 'x', center: DISTRICT_STREETS.horizontal[0], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
+  { id: 'residential_north_inner', axis: 'x', center: DISTRICT_STREETS.horizontal[1], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
+  { id: 'residential_south_inner', axis: 'x', center: DISTRICT_STREETS.horizontal[2], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
+  { id: 'residential_south', axis: 'x', center: DISTRICT_STREETS.horizontal[3], min: -WORLD_BOUND_X + 2, max: WORLD_BOUND_X - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: DISTRICT_STREETS.vertical },
+  { id: 'residential_west_outer', axis: 'z', center: DISTRICT_STREETS.vertical[0], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
+  { id: 'residential_west_inner', axis: 'z', center: DISTRICT_STREETS.vertical[1], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
+  { id: 'residential_east_inner', axis: 'z', center: DISTRICT_STREETS.vertical[2], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
+  { id: 'residential_east_outer', axis: 'z', center: DISTRICT_STREETS.vertical[3], min: -WORLD_BOUND_Z + 2, max: WORLD_BOUND_Z - 2, positiveLaneOffset: 0.8, negativeLaneOffset: -0.8, crossings: [...DISTRICT_STREETS.horizontal, MAIN_ROAD_CENTER_Z] },
+] as const;
+
+/** Lamps on sidewalks, kept clear of carriageways and junctions. */
+export const DISTRICT_STREET_LAMPS = [
+  ...DISTRICT_STREETS.horizontal.flatMap((streetZ) => [-18, 18].flatMap((x) => [
+    { x, z: streetZ - 3.1, rotY: 0 },
+    { x, z: streetZ + 3.1, rotY: Math.PI },
+  ])),
+  ...DISTRICT_STREETS.vertical.flatMap((streetX) => [-10, 13].flatMap((z) => [
+    { x: streetX - 3.1, z, rotY: Math.PI / 2 },
+    { x: streetX + 3.1, z, rotY: -Math.PI / 2 },
+  ])),
+] as const;
 
 /** Procedural enterable panel buildings placed inside the residential blocks. */
 export const DISTRICT_PANELAKS = [
-  { id: 'panelak_d1', x: -46, z: -37.5, width: 10, depth: 8, floors: 5, color: 0xb9c4c6, seed: 17 },
-  { id: 'panelak_d2', x: 46, z: -37.5, width: 10, depth: 8, floors: 4, color: 0xd1c4b1, seed: 29 },
-  { id: 'panelak_d3', x: -46, z: 1, width: 10, depth: 9, floors: 5, color: 0xc3b7aa, seed: 43 },
-  { id: 'panelak_d4', x: 46, z: 1, width: 10, depth: 9, floors: 4, color: 0xb7c7c1, seed: 53 },
-  { id: 'panelak_d5', x: -9, z: -37.5, width: 10, depth: 8, floors: 4, color: 0xc8c0b3, seed: 67 },
-  { id: 'panelak_d6', x: 9, z: -37.5, width: 10, depth: 8, floors: 5, color: 0xb7c1c9, seed: 79 },
-  { id: 'panelak_d7', x: -46, z: 37, width: 10, depth: 8, floors: 4, color: 0xc6b9aa, seed: 83 },
-  { id: 'panelak_d8', x: 46, z: 37, width: 10, depth: 8, floors: 5, color: 0xb2c0c2, seed: 97 },
-  { id: 'panelak_d9', x: -9, z: 37, width: 10, depth: 8, floors: 5, color: 0xc8c5b7, seed: 101 },
-  { id: 'panelak_d10', x: 9, z: 37, width: 10, depth: 8, floors: 4, color: 0xb8c4bd, seed: 113 },
+  { id: 'panelak_d1', x: -46, z: -37.5, width: 14, depth: 8, floors: 5, color: 0xb9c4c6, seed: 17 },
+  { id: 'panelak_d2', x: 46, z: -37.5, width: 14, depth: 8, floors: 4, color: 0xd1c4b1, seed: 29 },
+  { id: 'panelak_d3', x: -46, z: -10.5, width: 14, depth: 9, floors: 5, color: 0xc3b7aa, seed: 43 },
+  { id: 'panelak_d4', x: 46, z: -10.5, width: 14, depth: 9, floors: 4, color: 0xb7c7c1, seed: 53 },
+  { id: 'panelak_d5', x: -9, z: -37.5, width: 14, depth: 8, floors: 4, color: 0xc8c0b3, seed: 67 },
+  { id: 'panelak_d6', x: 9, z: -37.5, width: 14, depth: 8, floors: 5, color: 0xb7c1c9, seed: 79 },
+  { id: 'panelak_d7', x: -46, z: 37, width: 14, depth: 8, floors: 4, color: 0xc6b9aa, seed: 83 },
+  { id: 'panelak_d8', x: 46, z: 37, width: 14, depth: 8, floors: 5, color: 0xb2c0c2, seed: 97 },
+  { id: 'panelak_d9', x: -9, z: 37, width: 14, depth: 8, floors: 5, color: 0xc8c5b7, seed: 101 },
+  { id: 'panelak_d10', x: 9, z: 37, width: 14, depth: 8, floors: 4, color: 0xb8c4bd, seed: 113 },
 ] as const;
 
 export const DISTRICT_TREES = [
@@ -71,6 +91,19 @@ export const DISTRICT_TREES = [
 export const DISTRICT_RECYCLING_STATIONS = [
   { x: -38, z: -32.4 }, { x: 0, z: -32.4 }, { x: 39, z: -32.4 },
   { x: -38, z: 32.35 }, { x: 0, z: 32.35 }, { x: 39, z: 32.35 },
+] as const;
+
+/** Off-street parking pockets and static vehicles shared by scene, collision and GPS. */
+export const DISTRICT_PARKING_LOTS = [
+  { id: 'parking_west', x: -45.5, z: 12.5, width: 12, depth: 5.2 },
+  { id: 'parking_east', x: 45.5, z: 12.5, width: 12, depth: 5.2 },
+] as const;
+
+export const DISTRICT_PARKED_CARS = [
+  { id: 'parked_district_west_1', x: -48, z: 12.5, color: 0x56748c },
+  { id: 'parked_district_west_2', x: -43, z: 12.5, color: 0x8c4c42 },
+  { id: 'parked_district_east_1', x: 43, z: 12.5, color: 0x788365 },
+  { id: 'parked_district_east_2', x: 48, z: 12.5, color: 0xb8b8b0 },
 ] as const;
 
 /** Four visible detached garages in the service lane behind the original shop row. */
@@ -269,23 +302,28 @@ const MAIN_BUILDINGS: BuildingDef[] = [
   },
 ];
 
-export const DISTRICT_BUILDING_DEFS: BuildingDef[] = DISTRICT_PANELAKS.map((building) => ({
-  id: building.id,
-  name: `Panelák ${building.id.replace('panelak_d', '')}`,
-  kind: 'panelak',
-  xMin: building.x - building.width * 0.5,
-  xMax: building.x + building.width * 0.5,
-  zMin: building.z - building.depth * 0.5,
-  zMax: building.z + building.depth * 0.5,
-  wallThickness: 0.22,
-  height: building.floors * 2.45 + 0.25,
-  enterable: true,
-  doorSide: building.z < 0 ? 'south' : 'north',
-  doorXCenter: building.x,
-  doorOpeningHalfWidth: 0.92,
-  doorHeight: 2.2,
-  interiorObstacles: [],
-}));
+export const DISTRICT_BUILDING_DEFS: BuildingDef[] = DISTRICT_PANELAKS.map((building) => {
+  const nearestStreetZ = DISTRICT_STREETS.horizontal.reduce((nearest, streetZ) =>
+    Math.abs(streetZ - building.z) < Math.abs(nearest - building.z) ? streetZ : nearest,
+  DISTRICT_STREETS.horizontal[0]);
+  return {
+    id: building.id,
+    name: `Panelák ${building.id.replace('panelak_d', '')}`,
+    kind: 'panelak',
+    xMin: building.x - building.width * 0.5,
+    xMax: building.x + building.width * 0.5,
+    zMin: building.z - building.depth * 0.5,
+    zMax: building.z + building.depth * 0.5,
+    wallThickness: 0.22,
+    height: building.floors * 2.45 + 0.25,
+    enterable: true,
+    doorSide: building.z > nearestStreetZ ? 'north' : 'south',
+    doorXCenter: building.x,
+    doorOpeningHalfWidth: 0.92,
+    doorHeight: 2.2,
+    interiorObstacles: [],
+  };
+});
 
 export const ALL_BUILDING_DEFS: readonly BuildingDef[] = [...MAIN_BUILDINGS, ...DISTRICT_BUILDING_DEFS];
 
@@ -339,6 +377,11 @@ export const WORLD_PROP_BOXES: readonly BuildingObstacle[] = [
     topY: garage.height,
     standable: false,
   })),
+  ...DISTRICT_PARKED_CARS.map((car) => ({
+    xMin: car.x - 2.1, xMax: car.x + 2.1,
+    zMin: car.z - 0.92, zMax: car.z + 0.92,
+    topY: 1.41, standable: true, surfaceLabel: 'Střecha auta',
+  })),
   // Intercom console pedestal (-7.8, -3.1)
   { xMin: -7.98, xMax: -7.62, zMin: -3.24, zMax: -2.96, topY: 1.35, standable: false },
   // 5 static interactive world objects (chest, iron chest, workbench, campfire, ore rock)
@@ -377,6 +420,7 @@ export const WORLD_PROP_CIRCLES: readonly StaticCircleObstacle[] = [
   { x: 3.5, z: 14.8, r: 0.34, topY: 4.0, standable: false },
   { x: 17.6, z: 11.8, r: 0.3, topY: 4.0, standable: false },
   ...DISTRICT_TREES.map((tree) => ({ x: tree.x, z: tree.z, r: 0.3, topY: 4.0, standable: false })),
+  ...DISTRICT_STREET_LAMPS.map(({ x, z }) => ({ x, z, r: 0.18, topY: 4.2, standable: false })),
   // 10 systematized street lamp poles (ZERO poles in crosswalks or doorways!)
   { x: -14.6, z: 1.15, r: 0.18, topY: 4.2, standable: false },
   { x: -3.4, z: 1.15, r: 0.18, topY: 4.2, standable: false },
@@ -663,9 +707,9 @@ export const COURSE = {
   road: {
     zMin: 1.6,
     zMax: 7.2,
-    centerZ: 4.4,
+    centerZ: MAIN_ROAD_CENTER_Z,
     width: 5.6,
-    crosswalkXs: [-6.0, 6.0] as const,
+    crosswalkXs: MAIN_ROAD_CROSSWALK_XS,
     crosswalkHalfX: 1.4,
   },
   sidewalkNorth: { zMin: -3.5, zMax: 1.6 },
@@ -679,13 +723,6 @@ export function isBuildingDoorAutoOpen(b: BuildingDef, x: number, z: number, dis
   const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
   return Math.hypot(x - b.doorXCenter, z - doorZ) < distThreshold;
 }
-
-export const DISTRICT_STREET_LAMPS = DISTRICT_STREETS.horizontal.flatMap((streetZ) =>
-  [-46, -40, -6, 6, 40, 46].flatMap((x) => [
-    { x, z: streetZ - 3.45, rotY: 0 },
-    { x, z: streetZ + 3.45, rotY: Math.PI },
-  ])
-);
 
 export const STREET_LAMP_PLACEMENTS: readonly { x: number; z: number; rotY: number }[] = [
   { x: -14.6, z: 1.15, rotY: 0 },
@@ -956,6 +993,12 @@ export function getBaseGroundHeight(x: number, z: number): { height: number; sur
     (z >= COURSE.sidewalkSouth.zMin && z <= COURSE.sidewalkSouth.zMax)
   ) {
     return { height: 0.08, surface: 'Chodník' };
+  }
+
+  for (const lot of DISTRICT_PARKING_LOTS) {
+    if (Math.abs(x - lot.x) <= lot.width * 0.5 && Math.abs(z - lot.z) <= lot.depth * 0.5) {
+      return { height: 0.05, surface: 'Parkoviště' };
+    }
   }
 
   return { height: 0, surface: 'Sídliště · zeleň' };
