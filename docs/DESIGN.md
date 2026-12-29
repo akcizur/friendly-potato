@@ -1,7 +1,7 @@
 # DESIGN.md — Základ herního světa
 
 > **Verze:** 1.1  
-> **Status:** návrhový základ pro další rozšiřování  
+> **Status:** základní rozšíření města implementováno; obecný procedurální generátor zůstává návrhem  
 > **Umístění:** `docs/DESIGN.md`  
 > **Navazuje na:** `docs/README.md`, `docs/ARCHITEKTURA.md`, `docs/MAPA-A-GPS.md`  
 > **Klíčové moduly:** `src/core/locomotion.ts`, `src/core/livingWorld.ts`, `src/core/vehicleSystem.ts`, `src/core/isometricGrid.ts`
@@ -22,8 +22,10 @@ Návrhové rozhraní uvedené v tomto dokumentu není automaticky existujícím 
 
 ### Výchozí stav projektu
 
-- Hratelná čtvrť je definována sdílenými parametry v `src/core/locomotion.ts`. Zahrnuje hlavní komunikaci, pravidelnou síť obytných ulic, panelové domy, obchody, garáže a další prvky.
-- V prostředí je deset novějších panelových domů s individuálními parametry. Jejich modely a dveře jsou napojené na herní geometrii a kolize.
+- Hratelná oblast má aktuálně rozměry 216 × 168 m (216 m v ose X, 168 m v ose Z), tedy 4× plochu předchozí mapy. Sdílené parametry jsou v `src/core/locomotion.ts`.
+- Uliční síť obsahuje hlavní komunikaci, osm vodorovných a osm svislých obytných ulic. Všech 16 lokálních tras je napojených do společné dopravní sítě a mají obousměrný ambientní provoz.
+- Původní obytná část zachovává deset panelových domů s individuálními parametry a funkčními vstupy. Dvanáct dalších budov doplňuje rodinné domy, školu, obchody, ordinaci, administrativu, dílnu a garážový blok.
+- Nová okrajová zástavba má odpovídající kolize a je zobrazena v GPS. Tyto budovy zatím nemají přístupné interiéry; původní vstupní paneláky a obchody zůstávají zachované.
 - `src/core/isometricGrid.ts` implementuje izometrickou projekci a mřížku pro stavební režim. Nejde o obecný generátor městské uliční sítě.
 - `src/core/livingWorld.ts` simuluje obyvatele, psy, kočky, holuby a ambientní automobilovou dopravu.
 - `src/core/vehicleSystem.ts` řídí samostatná hráčem ovládaná vozidla, jejich jízdní model, kolize a jízdní režimy.
@@ -137,11 +139,11 @@ Non-cíle znamenají hranici základní verze, nikoli zákaz budoucí implementa
 
 ### 4.1 Zvětšení města na 4× plochu
 
-**Cílové rozhodnutí:** město bude mít čtyřnásobnou hratelnou plochu vůči současnému základu.
+**Implementovaný stav:** město má čtyřnásobnou hratelnou plochu vůči předchozí mapě. Oba rozměry byly zvětšeny 2×, herní měřítko objektů zůstalo zachováno.
 
 To znamená zvětšit oba rozměry mapy 2×, nikoli roztáhnout modely nebo vzdálenosti mezi jednotlivými detaily bez zachování měřítka.
 
-| Parametr | Současný základ | Cílový rozsah |
+| Parametr | Před rozšířením | Aktuální implementace |
 |---|---:|---:|
 | X | −54 až +54 m | −108 až +108 m |
 | Z | −42 až +42 m | −84 až +84 m |
@@ -152,7 +154,7 @@ To znamená zvětšit oba rozměry mapy 2×, nikoli roztáhnout modely nebo vzd�
 
 Jedna herní jednotka nadále odpovídá přibližně jednomu metru. Budovy, vozidla, chodníky a další objekty si ponechají reálné vzájemné měřítko. Zvětšuje se město, nikoli velikost jeho obsahu.
 
-Rozšíření se nesmí provést pouhým navýšením limitů souřadnic. Je nutné doplnit skutečné ulice, bloky, budovy, chodníky, parkování, veřejné plochy, navigaci a trasy NPC i vozidel.
+Rozšíření je realizováno jako skutečná geometrie: prodloužená hlavní komunikace, 16 obytných ulic, chodníky, křižovatky, nová budovová zástavba, kolize, ambientní provoz a GPS. Obecný generátor libovolných bloků a parcel ale zatím implementován není.
 
 ### 4.2 Struktura města
 
@@ -757,9 +759,9 @@ Stejný seed a stejná verze schématu musí vytvořit stejná prostorová data.
 | Fáze | Obsah | Výstup |
 |---|---|---|
 | **F0 — Stabilizace základu** | Sjednotit prostorové konstanty, opravit duplicity a ověřit kolize i průchodnost. | Stabilní současná čtvrť |
-| **F1 — Rozšíření mapy** | Rozšířit hranice na 216 × 168 m, doplnit skutečné spojovací komunikace a ověřit navigaci. | Město o 4× ploše |
-| **F2 — Uliční graf** | Zavést uzly, hrany a katalog typů ulic nad existující geometrií. | Jednotná topologie |
-| **F3 — Katalog budov a čtvrtí** | Definovat typy budov, parcely, funkce čtvrtí a pravidla rozmístění. | Rozmanitá zástavba |
+| **F1 — Rozšíření mapy** | **Implementováno** — 216 × 168 m, prodloužené komunikace, 16 obousměrných lokálních tras a rozšířená GPS. | Město o 4× ploše |
+| **F2 — Uliční graf** | **Částečně** — sdílený seznam 16 propojených tras a jejich křižovatek existuje; obecný graf uzlů a hran zatím ne. | Jednotná topologie |
+| **F3 — Katalog budov a čtvrtí** | **Částečně** — 12 nových statických budov používá sedm typů; univerzální parcelace, více samostatných čtvrtí a interiéry chybí. | Rozmanitá zástavba |
 | **F4 — Deterministický generátor** | Z konfigurace a seedu sestavit bloky, budovy a veřejný prostor. | Opakovatelná generace |
 | **F5 — Rozšířená doprava** | Trasy přes křižovatky, zatáčení, parkování a koordinace účastníků. | Propojená doprava |
 | **F6 — Rutiny a interakce** | Rozšířit plánování NPC a interakce s budovami napříč mapou. | Živější město |
@@ -777,10 +779,10 @@ Stav kritérií popisuje aktuální základ, nikoli automaticky dokončenou cíl
 
 | ID | Kritérium | Aktuální stav |
 |---|---|---|
-| **K1** | Město má 4× plochu oproti původnímu základu při zachování měřítka. | **Návrh** — současné hranice jsou menší. |
-| **K2** | Město obsahuje několik propojených čtvrtí. | **Návrh** — současná čtvrť není rozdělená na obecné datové čtvrti. |
-| **K3** | Město používá více typů budov s odlišným půdorysem a funkcí. | **Částečně** — existují panelové domy, obchody a další objekty; katalog všech typů chybí. |
-| **K4** | Uliční síť obsahuje několik typů ulic a je propojená. | **Částečně** — existují hlavní a obytné komunikace, ne obecný graf typů ulic. |
+| **K1** | Město má 4× plochu oproti původnímu základu při zachování měřítka. | **Implementováno** — mapa má 216 × 168 m oproti původním 108 × 84 m. |
+| **K2** | Město obsahuje několik propojených čtvrtí. | **Částečně** — rozšířená oblast má smíšenou zástavbu, ale nemá ještě samostatný datový model šesti čtvrtí. |
+| **K3** | Město používá více typů budov s odlišným půdorysem a funkcí. | **Částečně** — jsou přidány rodinné domy, škola, obchody, ordinace, administrativa, dílna a garáže; nové okrajové budovy nemají interiéry. |
+| **K4** | Uliční síť obsahuje několik typů ulic a je propojená. | **Částečně** — hlavní komunikace a 16 obousměrných obytných tras jsou propojené; katalog dalších tříd ulic a obecný uzlový graf chybí. |
 | **K5** | Budovy jsou orientované k přístupům a nepřekrývají se. | **Částečně** — vybrané budovy mají data, geometrii, vstupy a kolize; obecná parcelace není hotová. |
 | **K6** | Silniční síť je průjezdná a sdílená s dopravou. | **Částečně** — hráčská jízda a vybrané ambientní trasy fungují; kompletní síťové zatáčení chybí. |
 | **K7** | Vozidla se pohybují a reagují na překážky. | **Částečně** — hráčská vozidla mají jízdní model a kolize, ambientní doprava vlastní omezené reakce. |
@@ -800,8 +802,8 @@ Každá větší změna světa musí splnit:
 - Aktualizuje dokumentaci, pokud mění veřejné chování, datový model nebo ovládání.
 - Rozšíření hranic města zahrnuje skutečné objekty a propojení, nikoli pouze větší prázdný prostor.
 - Každá nová čtvrť má přístup po silnici nebo pěší trase a je dosažitelná z existující části města.
-- Každý typ budovy má určený půdorys, vstup, kolizní stopu a pravidla okolního prostoru.
-- Každý typ ulice má určená pravidla průjezdu, povolených účastníků a napojení.
+- Každá nová budova má určený půdorys a kolizní stopu. U nových okrajových typů je interiér a přístupný vstup zatím mimo implementovaný rozsah.
+- Každá obytná trasa je napojená na síť a používá společnou definici pro geometrii, dopravu a GPS. Rozlišení více kategorií ulic je další krok.
 
 ---
 
