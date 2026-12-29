@@ -35,6 +35,7 @@ Konkrétní verze závislostí jsou definovány v **package.json** a přesný st
 | src/core/storyTakes.ts | Datový model sekvencí a převod scénářů na časovou osu titulků. |
 | src/core/persistence.ts | Verziované ukládání a načítání lokálních dat. |
 | src/scene/ | Three.js scéna, rig, modely, materiály, světla, audio, post-processing a GLB export. |
+| src/scene/sceneWarmup.ts | Asynchronní kompilace kamerových variant, textura warm-up a správa `THREE.LOD`. |
 | src/dialogue/ | Tvorba a export titulků SRT a WebVTT. |
 | public/ | Statické soubory kopírované Vite do produkčního výstupu. |
 
@@ -51,6 +52,12 @@ Moduly v **src/core** obsahují výpočty a stavové struktury, které nejsou sv
 ### Vykreslování
 
 **src/scene/SandboxViewport.tsx** vytváří a aktualizuje Three.js scénu. Pomocné moduly v **src/scene** vytvářejí geometrii, rig, animované pózy, materiály, atmosféru, post-processing, audio a interaktivní prvky. Runtime vizualizace využívá herní stav z core modulů.
+
+### Kamerový warm-up a LOD
+
+Při startu se před odhalením scény připraví tři kamerové stavy: ortografický **ISO**, perspektivní **3RD** a perspektivní **1ST**. Režimy 3RD a 1ST sdílejí projekční kameru, ale warm-up ověří obě počáteční pozice pohledu. Modul `sceneWarmup.ts` používá `WebGLRenderer.compileAsync` (se synchronním fallbackem) a krátký render do malého off-screen targetu, který předem inicializuje GPU zdroje a textury. Při zrušení montáže React komponenty se warm-up bezpečně ukončí.
+
+Vzdálená silueta města používá skutečné `THREE.LOD` úrovně: detailní paneláky a stromy při přiblížení a jednoduché proxy varianty ve vzdálenosti. LOD uzly se aktualizují podle právě aktivní kamery; vzdálené proxy nevrhají stíny. Prahové vzdálenosti jsou v jednotkách herní scény a lze je upravit v `townArchitecture.ts`.
 
 ### Exporty
 

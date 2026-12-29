@@ -1,0 +1,9 @@
+{
+  "appId": "com.akcizur.movementanimset",
+  "appName": "Movement Animset",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#11100e",
+    "allowMixedContent": false
+  }
+}

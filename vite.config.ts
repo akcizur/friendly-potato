@@ -7,8 +7,8 @@ import { defineConfig } from 'vite';
 const rootDir = import.meta.dirname;
 
 export default defineConfig(() => ({
-  // GitHub Pages serves this project from /friendly-potato/, not the domain root.
-  base: '/friendly-potato/',
+  // GitHub Pages uses /friendly-potato/, while Capacitor loads files locally.
+  base: process.env.CAPACITOR_BUILD === 'true' ? './' : '/friendly-potato/',
   plugins: [
     react(),
     tailwindcss(),

@@ -1,4 +1,4 @@
-import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_TRAFFIC_ROUTES, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
+import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, WORLD_BOUND_X, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles, type DistrictTrafficRoute } from './locomotion';
 import {
   CAR_SPECS_BY_ID,
   CAT_SPEC,
@@ -17,7 +17,7 @@ import {
  * Pure TypeScript simulation for the living Czech sídliště:
  * - 15 NPCs with daily routines (shopping, dog walking, post, maintenance, recycling, cleaning, stroller access)
  * - 2 leashed dogs attached to 2 NPC owners
- * - 4 period vehicles in two-lane traffic with crosswalk yield behavior
+ * - 4 avenue vehicles + 16 local-street vehicles with lane discipline, crossing yield and junction priority
  * - 3 roaming/resting cats
  * - 12 pigeons in 3 flocks that peck, strut calmly to clear spots, and scatter into flight when startled
  */
@@ -125,6 +125,20 @@ export interface DogEntity {
 
 export type TrafficCarStyle = 'skoda_105' | 'favorit' | 'vb_120' | 'tatra_815';
 
+export interface TrafficTurnState {
+  progress: number;
+  duration: number;
+  p0X: number; p0Z: number;
+  p1X: number; p1Z: number;
+  p2X: number; p2Z: number;
+  p3X: number; p3Z: number;
+  toAxis: 'x' | 'z';
+  toDir: 1 | -1;
+  toRouteId?: string;
+  toRouteMin: number;
+  toRouteMax: number;
+}
+
 export interface CarEntity {
   id: number;
   bodyStyle: TrafficCarStyle;
@@ -133,10 +147,16 @@ export interface CarEntity {
   x: number;
   y?: number;
   z: number;
-  dir: 1 | -1; // +1 eastbound, -1 westbound
+  dir: 1 | -1; // +1 toward the positive route axis, -1 toward the negative axis
   routeId?: string;
-  routeMinX?: number;
-  routeMaxX?: number;
+  routeAxis?: 'x' | 'z';
+  routeMin?: number;
+  routeMax?: number;
+  turnState?: TrafficTurnState;
+  headingYaw?: number;
+  velocityX?: number;
+  velocityZ?: number;
+  turnCount?: number;
   speed: number;
   prevSpeed?: number;
   cruiseSpeed: number;
@@ -219,6 +239,186 @@ export interface LivingWorldEvent {
   z: number;
 }
 
+type TrafficAxis = 'x' | 'z';
+
+function getCarAxis(car: CarEntity): TrafficAxis {
+  if (car.routeAxis) return car.routeAxis;
+  if (car.routeId) return DISTRICT_TRAFFIC_ROUTES.find((route) => route.id === car.routeId)?.axis ?? 'x';
+  return 'x';
+}
+function getCarAlong(car: CarEntity): number { return getCarAxis(car) === 'x' ? car.x : car.z; }
+function getCarAcross(car: CarEntity): number { return getCarAxis(car) === 'x' ? car.z : car.x; }
+function getCarYaw(car: CarEntity): number {
+  if (car.headingYaw !== undefined) return car.headingYaw;
+  const axis = getCarAxis(car);
+  if (axis === 'x') return car.dir === 1 ? 0 : Math.PI;
+  return car.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
+}
+function getCarVelocity(car: CarEntity): { vx:number; vz:number } {
+  if (car.velocityX !== undefined && car.velocityZ !== undefined) return { vx: car.velocityX, vz: car.velocityZ };
+  const velocity = car.dir * car.speed;
+  return getCarAxis(car) === 'x' ? {vx:velocity,vz:0} : {vx:0,vz:velocity};
+}
+function getRouteKey(car: CarEntity): string { return car.routeId ?? 'main_avenue'; }
+
+/** Two-phase vehicle signal with amber and all-red clearance intervals (28 s cycle). */
+export type TrafficSignalState = 'red' | 'amber' | 'green';
+export function getTrafficSignalState(axis: TrafficAxis, rawTime: number): TrafficSignalState {
+  const cycle = ((rawTime % 28) + 28) % 28;
+  if (axis === 'x') {
+    if (cycle < 9.5) return 'green';
+    if (cycle < 12) return 'amber';
+    return 'red';
+  }
+  if (cycle >= 13 && cycle < 22.5) return 'green';
+  if (cycle >= 22.5 && cycle < 25) return 'amber';
+  return 'red';
+}
+
+/** Deterministic 25% turn choice. The result always points to a connected perpendicular road. */
+export function getTrafficTurnIntent(
+  carId: number,
+  fromAxis: TrafficAxis,
+  fromDir: 1 | -1,
+  junctionX: number,
+  junctionZ: number
+): { toAxis: TrafficAxis; toDir: 1 | -1 } | null {
+  const hash = (
+    Math.imul(carId + 7, 73856093) ^
+    Math.imul(Math.round(junctionX * 10) + 91, 19349663) ^
+    Math.imul(Math.round(junctionZ * 10) + 47, 83492791)
+  ) >>> 0;
+  if (hash % 4 !== 0) return null;
+  const turnRight = ((hash >>> 3) & 1) === 0;
+  const toAxis: TrafficAxis = fromAxis === 'x' ? 'z' : 'x';
+  const toDir: 1 | -1 = fromAxis === 'x'
+    ? (turnRight ? fromDir : (fromDir === 1 ? -1 : 1))
+    : (turnRight ? (fromDir === 1 ? -1 : 1) : fromDir);
+  const targetCenter = fromAxis === 'x' ? junctionX : junctionZ;
+  const connected = toAxis === 'z'
+    ? DISTRICT_TRAFFIC_ROUTES.some((route) => route.axis === 'z' && Math.abs(route.center - targetCenter) < 0.01)
+    : (Math.abs(targetCenter - COURSE.road.centerZ) < 0.01 ||
+      DISTRICT_TRAFFIC_ROUTES.some((route) => route.axis === 'x' && Math.abs(route.center - targetCenter) < 0.01));
+  return connected ? { toAxis, toDir } : null;
+}
+
+function createTrafficTurnState(
+  car: CarEntity,
+  axis: TrafficAxis,
+  center: number,
+  junctionAlong: number,
+  intent: { toAxis: TrafficAxis; toDir: 1 | -1 }
+): TrafficTurnState | null {
+  const junctionX = axis === 'x' ? junctionAlong : center;
+  const junctionZ = axis === 'x' ? center : junctionAlong;
+  let toRoute: DistrictTrafficRoute | undefined;
+  let toRouteMin = -ROAD_WRAP_X;
+  let toRouteMax = ROAD_WRAP_X;
+  let toRouteId: string | undefined;
+  let targetAcross: number;
+
+  if (intent.toAxis === 'z') {
+    toRoute = DISTRICT_TRAFFIC_ROUTES.find((route) => route.axis === 'z' && Math.abs(route.center - junctionX) < 0.01);
+    if (!toRoute) return null;
+    toRouteId = toRoute.id;
+    toRouteMin = toRoute.min;
+    toRouteMax = toRoute.max;
+    targetAcross = toRoute.center + (intent.toDir === 1 ? toRoute.positiveLaneOffset : toRoute.negativeLaneOffset);
+  } else {
+    toRoute = DISTRICT_TRAFFIC_ROUTES.find((route) => route.axis === 'x' && Math.abs(route.center - junctionZ) < 0.01);
+    if (toRoute) {
+      toRouteId = toRoute.id;
+      toRouteMin = toRoute.min;
+      toRouteMax = toRoute.max;
+      targetAcross = toRoute.center + (intent.toDir === 1 ? toRoute.positiveLaneOffset : toRoute.negativeLaneOffset);
+    } else if (Math.abs(junctionZ - COURSE.road.centerZ) < 0.01) {
+      targetAcross = junctionZ + (intent.toDir === 1 ? 1.4 : -1.4);
+    } else {
+      return null;
+    }
+  }
+
+  const turnRadius = 1.85;
+  const p0X = axis === 'x' ? junctionX - car.dir * turnRadius : car.x;
+  const p0Z = axis === 'x' ? car.z : junctionZ - car.dir * turnRadius;
+  const p3X = intent.toAxis === 'z' ? targetAcross : junctionX + intent.toDir * turnRadius;
+  const p3Z = intent.toAxis === 'z' ? junctionZ + intent.toDir * turnRadius : targetAcross;
+  const inX = axis === 'x' ? car.dir : 0;
+  const inZ = axis === 'z' ? car.dir : 0;
+  const outX = intent.toAxis === 'x' ? intent.toDir : 0;
+  const outZ = intent.toAxis === 'z' ? intent.toDir : 0;
+  const handle = turnRadius * 0.82;
+  return {
+    progress: 0,
+    duration: Math.max(0.82, (Math.PI * 0.5 * turnRadius) / Math.max(2, car.speed)),
+    p0X, p0Z,
+    p1X: p0X + inX * handle,
+    p1Z: p0Z + inZ * handle,
+    p2X: p3X - outX * handle,
+    p2Z: p3Z - outZ * handle,
+    p3X, p3Z,
+    toAxis: intent.toAxis,
+    toDir: intent.toDir,
+    toRouteId,
+    toRouteMin,
+    toRouteMax,
+  };
+}
+
+function advanceTrafficTurn(car: CarEntity, dt: number): void {
+  const turn = car.turnState;
+  if (!turn) return;
+  turn.progress = Math.min(1, turn.progress + dt / turn.duration);
+  const t = turn.progress;
+  const u = 1 - t;
+  const u2 = u * u;
+  const t2 = t * t;
+  car.x = u2 * u * turn.p0X + 3 * u2 * t * turn.p1X + 3 * u * t2 * turn.p2X + t2 * t * turn.p3X;
+  car.z = u2 * u * turn.p0Z + 3 * u2 * t * turn.p1Z + 3 * u * t2 * turn.p2Z + t2 * t * turn.p3Z;
+  const tangentX = 3 * u2 * (turn.p1X - turn.p0X) + 6 * u * t * (turn.p2X - turn.p1X) + 3 * t2 * (turn.p3X - turn.p2X);
+  const tangentZ = 3 * u2 * (turn.p1Z - turn.p0Z) + 6 * u * t * (turn.p2Z - turn.p1Z) + 3 * t2 * (turn.p3Z - turn.p2Z);
+  const tangentLength = Math.max(0.001, Math.hypot(tangentX, tangentZ));
+  const directionX = tangentX / tangentLength;
+  const directionZ = tangentZ / tangentLength;
+  car.velocityX = directionX * car.speed;
+  car.velocityZ = directionZ * car.speed;
+  car.headingYaw = -Math.atan2(directionZ, directionX);
+  if (turn.progress >= 1) {
+    car.x = turn.p3X;
+    car.z = turn.p3Z;
+    car.routeAxis = turn.toAxis;
+    car.dir = turn.toDir;
+    car.routeId = turn.toRouteId;
+    car.routeMin = turn.toRouteMin;
+    car.routeMax = turn.toRouteMax;
+    car.turnCount = (car.turnCount ?? 0) + 1;
+    delete car.turnState;
+    delete car.headingYaw;
+    delete car.velocityX;
+    delete car.velocityZ;
+  }
+}
+
+/** True only while a point occupies a mapped vehicle carriageway (main or residential). */
+export function isOnTrafficLane(x: number, z: number): boolean {
+  const avenue = Math.abs(z - COURSE.road.centerZ) <= COURSE.road.width * 0.5 && Math.abs(x) <= WORLD_BOUND_X;
+  if (avenue) return true;
+  return DISTRICT_TRAFFIC_ROUTES.some((route) => {
+    const along = route.axis === 'x' ? x : z;
+    const across = route.axis === 'x' ? z : x;
+    return along >= route.min && along <= route.max && Math.abs(across - route.center) <= DISTRICT_STREETS.width * 0.5;
+  });
+}
+
+function hashSeedCode(code: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < code.length; i++) {
+    hash ^= code.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 2147483646) + 1;
+}
+
 export type LivingTargetKind = 'npc' | 'dog' | 'cat' | 'car';
 
 export interface LivingInteractTarget {
@@ -246,6 +446,7 @@ export interface LivingPlayerRef {
 
 export interface LivingWorldState {
   timeOfDayHours: number; // starts around 18:10 dusk, ticks slowly
+  trafficSignalTime: number;
   npcs: NpcEntity[];
   dogs: DogEntity[];
   cars: CarEntity[];
@@ -258,7 +459,7 @@ export interface LivingWorldState {
 const ROAD_EAST_LANE_Z = 5.8;
 const ROAD_WEST_LANE_Z = 3.0;
 const ROAD_WRAP_X = 36;
-const CROSSWALK_XS = [-6.0, 6.0];
+const CROSSWALK_XS = COURSE.road.crosswalkXs;
 
 function wrapAngle(a: number): number {
   let r = a % (Math.PI * 2);
@@ -277,7 +478,8 @@ function seededRand(seed: { v: number }): number {
   return (seed.v - 1) / 2147483646;
 }
 
-export function createInitialLivingWorld(): LivingWorldState {
+export function createInitialLivingWorld(seedCode = '0042-A'): LivingWorldState {
+  const worldSeed = hashSeedCode(seedCode);
   const npcs: NpcEntity[] = [
     // 1. Dog owner #1 — Petr (Panelák A lobby <-> clear North promenade <-> West crosswalk <-> South promenade)
     {
@@ -654,8 +856,8 @@ export function createInitialLivingWorld(): LivingWorldState {
       waypoints: [
         { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
         { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vychází z paneláku' },
-        { x: 0, z: -32.4, waitSec: 0.3, activity: 'walk', label: 'Jde po chodníku ke kontejnerům' },
-        { x: 0, z: -32.4, waitSec: 4.0, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
+        { x: -1.5, z: -32.4, waitSec: 0.3, activity: 'walk', label: 'Jde po chodníku ke kontejnerům' },
+        { x: -1.5, z: -32.4, waitSec: 4.0, activity: 'inspect', label: 'Třídí odpad u kontejnerů' },
         { x: -9, z: -32.4, waitSec: 0.4, activity: 'walk', label: 'Vrací se domů po chodníku' },
         { x: -9, z: -37.5, waitSec: 2.0, activity: 'rest', label: 'Odpočívá doma v paneláku' },
       ],
@@ -670,7 +872,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       hairColor: 0x725440,
       hatColor: null,
       x: -44,
-      z: 32.35,
+      z: 31.75,
       yaw: Math.PI / 2,
       speed: 0,
       walkSpeed: 1.12,
@@ -680,8 +882,8 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Jde k recyklačním kontejnerům',
       waypoints: [
-        { x: -39, z: 32.35, waitSec: 1.2, activity: 'inspect', label: 'Kontroluje recyklační stanoviště' },
-        { x: -44, z: 32.35, waitSec: 2.6, activity: 'rest', label: 'Odpočívá před panelákem' },
+        { x: -40.2, z: 31.75, waitSec: 1.2, activity: 'inspect', label: 'Kontroluje recyklační stanoviště' },
+        { x: -44, z: 31.75, waitSec: 2.6, activity: 'rest', label: 'Odpočívá před panelákem' },
       ],
     },
     {
@@ -694,7 +896,7 @@ export function createInitialLivingWorld(): LivingWorldState {
       hairColor: 0x4c3b30,
       hatColor: 0x374c3d,
       x: 44,
-      z: 32.35,
+      z: 31.75,
       yaw: Math.PI / 2,
       speed: 0,
       walkSpeed: 1.18,
@@ -704,8 +906,8 @@ export function createInitialLivingWorld(): LivingWorldState {
       activity: 'walk',
       activityLabel: 'Uklízí chodník u paneláků',
       waypoints: [
-        { x: 39, z: 32.35, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník u kontejnerů' },
-        { x: 44, z: 32.35, waitSec: 1.0, activity: 'inspect', label: 'Kontroluje chodník u domu' },
+        { x: 40.6, z: 31.75, waitSec: 3.2, activity: 'sweep', label: 'Zametá chodník u kontejnerů' },
+        { x: 44, z: 31.75, waitSec: 1.0, activity: 'inspect', label: 'Kontroluje chodník u domu' },
       ],
     },
     {
@@ -769,113 +971,33 @@ export function createInitialLivingWorld(): LivingWorldState {
     },
   ];
 
-  // Period two-lane traffic: Škoda 105, Favorit, VB service 120 and a slower Tatra 815.
-  const northResidentialRoute = DISTRICT_TRAFFIC_ROUTES[0];
-  const innerNorthResidentialRoute = DISTRICT_TRAFFIC_ROUTES[1];
-  const southResidentialRoute = DISTRICT_TRAFFIC_ROUTES[2];
-  const innerSouthResidentialRoute = DISTRICT_TRAFFIC_ROUTES[3];
-  const cars: CarEntity[] = [
-    {
-      id: 0,
-      bodyStyle: 'skoda_105',
-      label: 'Škoda 105 L (slonová kost)',
-      bodyColor: 0xc9c5b8,
-      x: -18,
-      z: ROAD_EAST_LANE_Z,
-      dir: 1,
-      speed: 4.2,
-      cruiseSpeed: 4.4,
-      wheelRot: 0,
-      braking: false,
-      length: 4.20,
-      width: 1.61,
-      height: 1.40,
-      mass: 885,
-      wheelRadius: 0.29,
-    },
-    {
-      id: 1,
-      bodyStyle: 'favorit',
-      label: 'Škoda Favorit 136 L (modrý)',
-      bodyColor: 0x2c5c8a,
-      x: 10,
-      z: ROAD_EAST_LANE_Z,
-      dir: 1,
-      speed: 4.5,
-      cruiseSpeed: 4.6,
-      wheelRot: 0,
-      braking: false,
-      length: 3.815,
-      width: 1.62,
-      height: 1.43,
-      mass: 900,
-      wheelRadius: 0.29,
-    },
-    {
-      id: 2,
-      bodyStyle: 'vb_120',
-      label: 'Škoda 120 L · VB',
-      bodyColor: 0xe7e0cf,
-      x: 16,
-      z: ROAD_WEST_LANE_Z,
-      dir: -1,
-      speed: 4.0,
-      cruiseSpeed: 4.1,
-      wheelRot: 0,
-      braking: false,
-      length: 4.20,
-      width: 1.61,
-      height: 1.40,
-      mass: 930,
-      wheelRadius: 0.29,
-    },
-    {
-      id: 3,
-      bodyStyle: 'tatra_815',
-      label: 'Tatra 815 S1 (oranžová)',
-      bodyColor: 0xb66e35,
-      x: -12,
-      z: ROAD_WEST_LANE_Z,
-      dir: -1,
-      speed: 2.8,
-      cruiseSpeed: 3.0,
-      wheelRot: 0,
-      braking: false,
-      length: 8.1,
-      width: 2.5,
-      height: 3.25,
-      mass: 10800,
-      wheelRadius: 0.46,
-    },
-    {
-      id: 4, bodyStyle: 'skoda_105', label: 'Škoda 105 L · severní ulice', bodyColor: 0x9e5746,
-      x: -18, z: northResidentialRoute.centerZ + northResidentialRoute.eastLaneOffset, dir: 1,
-      routeId: northResidentialRoute.id, routeMinX: northResidentialRoute.minX, routeMaxX: northResidentialRoute.maxX,
-      speed: 3.2, cruiseSpeed: 3.6, wheelRot: 0, braking: false,
-      length: 4.2, width: 1.61, height: 1.4, mass: 885, wheelRadius: 0.29,
-    },
-    {
-      id: 5, bodyStyle: 'favorit', label: 'Škoda Favorit · jižní ulice', bodyColor: 0x54775a,
-      x: 8, z: southResidentialRoute.centerZ + southResidentialRoute.westLaneOffset, dir: -1,
-      routeId: southResidentialRoute.id, routeMinX: southResidentialRoute.minX, routeMaxX: southResidentialRoute.maxX,
-      speed: 3.4, cruiseSpeed: 3.8, wheelRot: 0, braking: false,
-      length: 3.815, width: 1.62, height: 1.43, mass: 900, wheelRadius: 0.29,
-    },
-    {
-      id: 6, bodyStyle: 'vb_120', label: 'Škoda 120 L · vnitřní severní ulice', bodyColor: 0x9b9d98,
-      x: -40, z: innerNorthResidentialRoute.centerZ + innerNorthResidentialRoute.eastLaneOffset, dir: 1,
-      routeId: innerNorthResidentialRoute.id, routeMinX: innerNorthResidentialRoute.minX, routeMaxX: innerNorthResidentialRoute.maxX,
-      speed: 3.1, cruiseSpeed: 3.5, wheelRot: 0, braking: false,
-      length: 4.2, width: 1.61, height: 1.4, mass: 930, wheelRadius: 0.29,
-    },
-    {
-      id: 7, bodyStyle: 'skoda_105', label: 'Škoda 105 L · vnitřní jižní ulice', bodyColor: 0xa9774e,
-      x: 40, z: innerSouthResidentialRoute.centerZ + innerSouthResidentialRoute.westLaneOffset, dir: -1,
-      routeId: innerSouthResidentialRoute.id, routeMinX: innerSouthResidentialRoute.minX, routeMaxX: innerSouthResidentialRoute.maxX,
-      speed: 3.0, cruiseSpeed: 3.4, wheelRot: 0, braking: false,
-      length: 4.2, width: 1.61, height: 1.4, mass: 885, wheelRadius: 0.29,
-    },
+  const avenueCars: CarEntity[] = [
+    { id:0,bodyStyle:'skoda_105',label:'Škoda 105 L (slonová kost)',bodyColor:0xc9c5b8,x:-18,z:ROAD_EAST_LANE_Z,dir:1,speed:4.2,cruiseSpeed:4.4,wheelRot:0,braking:false,length:4.2,width:1.61,height:1.4,mass:885,wheelRadius:0.29 },
+    { id:1,bodyStyle:'favorit',label:'Škoda Favorit 136 L (modrý)',bodyColor:0x2c5c8a,x:10,z:ROAD_EAST_LANE_Z,dir:1,speed:4.5,cruiseSpeed:4.6,wheelRot:0,braking:false,length:3.815,width:1.62,height:1.43,mass:900,wheelRadius:0.29 },
+    { id:2,bodyStyle:'vb_120',label:'Škoda 120 L · VB',bodyColor:0xe7e0cf,x:16,z:ROAD_WEST_LANE_Z,dir:-1,speed:4.0,cruiseSpeed:4.1,wheelRot:0,braking:false,length:4.2,width:1.61,height:1.4,mass:930,wheelRadius:0.29 },
+    { id:3,bodyStyle:'tatra_815',label:'Tatra 815 S1 (oranžová)',bodyColor:0xb66e35,x:-12,z:ROAD_WEST_LANE_Z,dir:-1,speed:2.8,cruiseSpeed:3.0,wheelRot:0,braking:false,length:8.1,width:2.5,height:3.25,mass:10800,wheelRadius:0.46 },
   ];
+  const residentialCars: CarEntity[] = DISTRICT_TRAFFIC_ROUTES.flatMap((route, routeIndex) =>
+    ([1,-1] as const).map((dir, directionIndex) => {
+      const offset = dir === 1 ? route.positiveLaneOffset : route.negativeLaneOffset;
+      const along = dir === 1 ? route.min + 5.5 : route.max - 5.5;
+      const across = route.center + offset;
+      const horizontal = route.axis === 'x';
+      const bodyStyle = (routeIndex + directionIndex) % 3 === 1 ? 'favorit' : 'skoda_105';
+      const colors = [0x9e5746,0x54775a,0x9b9d98,0xa9774e,0x667c91,0xb17a4f,0x6f8466,0x9b6860];
+      return {
+        id:4+routeIndex*2+directionIndex, bodyStyle,
+        label:`${bodyStyle === 'favorit' ? 'Škoda Favorit' : 'Škoda 105'} · ${route.id.replace('residential_','').replaceAll('_',' ')} · ${dir === 1 ? 'směr +' : 'směr −'}`,
+        bodyColor:colors[routeIndex],
+        x:horizontal?along:across,z:horizontal?across:along,dir,
+        routeId:route.id,routeAxis:route.axis,routeMin:route.min,routeMax:route.max,
+        speed:3+(routeIndex%3)*0.16,cruiseSpeed:3.35+(routeIndex%3)*0.18,
+        wheelRot:0,braking:false,length:bodyStyle==='favorit'?3.815:4.2,
+        width:1.62,height:1.42,mass:900,wheelRadius:0.29,
+      } satisfies CarEntity;
+    })
+  );
+  const cars: CarEntity[] = [...avenueCars,...residentialCars];
 
   // 3 roaming/resting cats around the courtyard and shops
   const cats: CatEntity[] = [
@@ -933,7 +1055,7 @@ export function createInitialLivingWorld(): LivingWorldState {
   ];
 
   // 12 pigeons gathered in 3 flocks of 4 around clear sidewalk/plaza areas
-  const seed = { v: 20261225 };
+  const seed = { v: worldSeed };
   const flockCenters = [
     { x: -1.2, z: -0.1 }, // clear plaza in front of Potraviny
     { x: 9.8, z: -0.2 },  // clear plaza in front of Pekárna
@@ -1045,7 +1167,8 @@ export function createInitialLivingWorld(): LivingWorldState {
   }
 
   return {
-    timeOfDayHours: 18.25,
+    timeOfDayHours: 18.25 + (worldSeed % 3600) / 2400,
+    trafficSignalTime: 0,
     npcs,
     dogs,
     cars,
@@ -1066,23 +1189,26 @@ export function stepLivingWorld(
   const dt = Math.min(Math.max(rawDt, 0), 0.05);
   if (dt <= 0) return;
 
-  // Gentle simulated clock progression (1 game minute per ~4 real seconds)
+  // Gentle simulated clock progression (1 game minute per ~4 real seconds).
   world.timeOfDayHours = (world.timeOfDayHours + dt / 240) % 24;
+  world.trafficSignalTime = (world.trafficSignalTime + dt) % 28;
 
-  // Helper: check if a car threatens a pedestrian stepping onto the road near x
-  const isCarThreateningCrosswalk = (cx: number, fromZ: number): CarEntity | null => {
-    const enteringRoad = fromZ < 1.5 || fromZ > 7.3;
-    if (!enteringRoad) return null;
-    for (let c = 0; c < world.cars.length; c++) {
-      const car = world.cars[c];
-      const ahead = (cx - car.x) * car.dir;
-      // Car is currently inside the crosswalk or approaching fast without safe stop distance
-      if (ahead > -car.length * 0.7 && ahead < 4.8 && car.speed > 1.2) {
-        return car;
-      }
-      if (Math.abs(car.x - cx) < car.length * 0.6 + 0.9) {
-        return car;
-      }
+  const isCarThreateningCrosswalk = (px:number,pz:number,tx:number,tz:number):CarEntity|null => {
+    for (const car of world.cars) {
+      const axis=getCarAxis(car);
+      const route=car.routeId?DISTRICT_TRAFFIC_ROUTES.find((candidate)=>candidate.id===car.routeId)??null:null;
+      const center=route?.center??COURSE.road.centerZ;
+      const half=(route?DISTRICT_STREETS.width:COURSE.road.width)*0.5;
+      const crossings=route?.crossings??CROSSWALK_XS;
+      const pAlong=axis==='x'?px:pz, tAlong=axis==='x'?tx:tz;
+      const pAcross=axis==='x'?pz:px, tAcross=axis==='x'?tz:tx;
+      if ((pAcross-center)*(tAcross-center)>=0) continue;
+      const crossing=crossings.find(value=>Math.abs(pAlong-value)<2.5&&Math.abs(tAlong-value)<2.5);
+      if (crossing===undefined) continue;
+      const carAlong=getCarAlong(car),carAcross=getCarAcross(car);
+      if(Math.abs(carAcross-center)>half+0.5||car.speed<=1.2)continue;
+      const ahead=(crossing-carAlong)*car.dir;
+      if(ahead>-car.length*0.65&&ahead<6.8)return car;
     }
     return null;
   };
@@ -1114,7 +1240,7 @@ export function stepLivingWorld(
     const dist = Math.hypot(dx, dz);
 
     // Dynamic spontaneous pause / pace / direction-change brain (never pauses on road or during obstacle detour!)
-    const onRoadNow = npc.z > 1.4 && npc.z < 7.4;
+    const onRoadNow = isOnTrafficLane(npc.x, npc.z);
     const detourActive = (npc.detourTimer ?? 0) > 0;
     npc.paceTimer = (npc.paceTimer ?? 4.0) - dt;
     if (npc.paceTimer <= 0) {
@@ -1149,20 +1275,13 @@ export function stepLivingWorld(
       }
     }
 
-    // Curb-aware traffic check before stepping onto the asphalt road
-    const onNorthCurb = npc.z >= -0.4 && npc.z <= 1.25;
-    const onSouthCurb = npc.z >= 7.55 && npc.z <= 9.2;
-    const headingAcrossRoad =
-      (onNorthCurb && wp.z > 4.0) || (onSouthCurb && wp.z < 4.5);
-    if (headingAcrossRoad) {
-      const threat = isCarThreateningCrosswalk(npc.x, npc.z);
-      if (threat) {
-        npc.speed += (0 - npc.speed) * (1 - Math.exp(-9.0 * dt));
-        npc.activity = 'walk';
-        npc.activityLabel = 'Čeká na volný přechod';
-        npc.yaw = dampAngle(npc.yaw, Math.atan2(threat.x - npc.x, threat.z - npc.z), 6.0, dt);
-        continue;
-      }
+    const threat = isCarThreateningCrosswalk(npc.x,npc.z,wp.x,wp.z);
+    if(threat){
+      npc.speed += (0-npc.speed)*(1-Math.exp(-9.0*dt));
+      npc.activity='walk';
+      npc.activityLabel='Čeká na volný přechod';
+      npc.yaw=dampAngle(npc.yaw,Math.atan2(threat.x-npc.x,threat.z-npc.z),6.0,dt);
+      continue;
     }
 
     if (dist < 0.34) {
@@ -1586,211 +1705,214 @@ export function stepLivingWorld(
     world.carHitCooldown = Math.max(0, world.carHitCooldown - dt);
   }
 
-  // --- 3. Step all 4 grounded cars with crosswalk yield, player/dog braking, bumper-to-bumper spacing & safe wrap ---
-  const roadSpan = ROAD_WRAP_X * 2;
-  const wrappedForwardDist = (fromX: number, toX: number, dir: 1 | -1, span = roadSpan): number => {
-    let diff = (toX - fromX) * dir;
-    if (diff < -span * 0.5) diff += span;
-    if (diff > span * 0.5) diff -= span;
-    return diff;
-  };
-
+  // --- 3. Signal-controlled avenue and residential traffic with connected junction turns.
   for (let i = 0; i < world.cars.length; i++) {
     const car = world.cars[i];
     if (car.honkFlash && car.honkFlash > 0) car.honkFlash = Math.max(0, car.honkFlash - dt);
     if (car.bouncePhase && car.bouncePhase > 0) car.bouncePhase = Math.max(0, car.bouncePhase - dt * 5.5);
-    let shouldBrake = false;
-    let emergencyStop = false;
 
-    // All 4 cars yield to player blocking directly in their lane ahead
-    const aheadPlayer = (playerX - car.x) * car.dir;
-    if (
-      aheadPlayer > 0.6 &&
-      aheadPlayer < car.length * 0.5 + 4.4 &&
-      Math.abs(playerZ - car.z) < (car.width ?? 1.62) * 0.5 + PLAYER_PHYSICS.radius + 0.3
-    ) {
-      shouldBrake = true;
-      if (aheadPlayer < car.length * 0.5 + 1.1) emergencyStop = true;
-    }
+    const axis = getCarAxis(car);
+    const route = car.routeId ? DISTRICT_TRAFFIC_ROUTES.find((candidate) => candidate.id === car.routeId) ?? null : null;
+    const along = getCarAlong(car);
+    const across = getCarAcross(car);
+    const min = car.routeMin ?? route?.min ?? -ROAD_WRAP_X;
+    const max = car.routeMax ?? route?.max ?? ROAD_WRAP_X;
+    const center = route?.center ?? COURSE.road.centerZ;
+    const laneHalf = (car.width ?? 1.62) * 0.5;
+    const spec = CAR_SPECS_BY_ID[car.id] ?? {
+      mass: car.mass ?? 1000, width: car.width ?? 1.62, height: car.height ?? 1.42,
+      wheelRadius: car.wheelRadius ?? 0.3, maxBrakeMu: 0.78,
+    };
+    const decel = computeBrakingDecel(spec.maxBrakeMu);
+    const accel = 2.6 + (980 / Math.max(700, spec.mass)) * 0.9;
+    const wasTurning = Boolean(car.turnState);
+    const previous = car.speed;
+    let brake = false;
+    let emergency = false;
+    let gapAllowed: number | null = null;
+    let beganTurn = false;
 
-    // Yield to NPCs or dogs directly in the lane ahead (even outside crosswalks)
-    if (!shouldBrake) {
-      for (let n = 0; n < world.npcs.length; n++) {
-        const npc = world.npcs[n];
-        const aNpc = (npc.x - car.x) * car.dir;
-        if (
-          aNpc > 0.5 &&
-          aNpc < car.length * 0.5 + 4.2 &&
-          Math.abs(npc.z - car.z) < (car.width ?? 1.62) * 0.5 + (npc.radius ?? 0.29) + 0.3
-        ) {
-          shouldBrake = true;
-          if (aNpc < car.length * 0.5 + 1.0) emergencyStop = true;
-          break;
+    if (wasTurning) {
+      car.braking = false;
+      car.speed = Math.min(Math.max(1.7, car.cruiseSpeed * 0.68), car.speed + accel * dt * 0.6);
+      advanceTrafficTurn(car, dt);
+    } else {
+      const aheadOf = (x: number, z: number) => {
+        const a = axis === 'x' ? x : z;
+        const c = axis === 'x' ? z : x;
+        return { ahead: (a - along) * car.dir, lane: Math.abs(c - across) };
+      };
+      const checkActor = (x: number, z: number, radius: number, range: number) => {
+        const actor = aheadOf(x, z);
+        if (actor.ahead > 0.45 && actor.ahead < car.length * 0.5 + range && actor.lane < laneHalf + radius + 0.3) {
+          brake = true;
+          if (actor.ahead < car.length * 0.5 + 1.05) emergency = true;
         }
-      }
-    }
-    if (!shouldBrake) {
-      for (let d = 0; d < world.dogs.length; d++) {
-        const dog = world.dogs[d];
-        const aDog = (dog.x - car.x) * car.dir;
-        if (
-          aDog > 0.5 &&
-          aDog < car.length * 0.5 + 3.6 &&
-          Math.abs(dog.z - car.z) < (car.width ?? 1.62) * 0.5 + (dog.radius ?? 0.22) + 0.3
-        ) {
-          shouldBrake = true;
-          break;
-        }
-      }
-    }
+      };
+      checkActor(playerX, playerZ, PLAYER_PHYSICS.radius, 4.4);
+      if (!brake) for (const npc of world.npcs) { checkActor(npc.x, npc.z, npc.radius ?? 0.29, 4.2); if (brake) break; }
+      if (!brake) for (const dog of world.dogs) { checkActor(dog.x, dog.z, dog.radius ?? 0.22, 3.6); if (brake) break; }
+      if (!brake) for (const cat of world.cats) { checkActor(cat.x, cat.z, cat.radius ?? 0.17, 3.2); if (brake) break; }
 
-    // Check if player, NPC, or dog is crossing near a crosswalk ahead
-    if (!shouldBrake) {
-      for (let c = 0; c < (car.routeMinX === undefined ? CROSSWALK_XS.length : 0); c++) {
-        const cwX = CROSSWALK_XS[c];
-        const ahead = (cwX - car.x) * car.dir;
-        if (ahead > 0.8 && ahead < 7.0) {
-          if (Math.abs(playerX - cwX) < 2.2 && playerZ > 1.2 && playerZ < 7.6) {
-            shouldBrake = true;
+      const crossings = route?.crossings ?? CROSSWALK_XS;
+      const roadHalf = (route ? DISTRICT_STREETS.width : COURSE.road.width) * 0.5;
+      if (!brake) {
+        for (const crossing of crossings) {
+          const ahead = (crossing - along) * car.dir;
+          if (ahead <= 0.8 || ahead >= 7.2) continue;
+          const inside = (x: number, z: number) => {
+            const a = axis === 'x' ? x : z;
+            const c = axis === 'x' ? z : x;
+            return Math.abs(a - crossing) < 2.15 && Math.abs(c - center) < roadHalf + 0.8;
+          };
+          if (inside(playerX, playerZ) ||
+            world.npcs.some((n) => inside(n.x, n.z)) ||
+            world.dogs.some((d) => inside(d.x, d.z))) {
+            brake = true;
+            if (ahead < 2.4) emergency = true;
             break;
           }
-          for (let n = 0; n < world.npcs.length; n++) {
-            const npc = world.npcs[n];
-            if (Math.abs(npc.x - cwX) < 2.0 && npc.z > 1.2 && npc.z < 7.6) {
-              shouldBrake = true;
-              break;
-            }
+        }
+      }
+
+      const signalCrossings = axis === 'x' ? DISTRICT_STREETS.vertical : crossings;
+      let nextSignal: { crossing: number; ahead: number } | null = null;
+      for (const crossing of signalCrossings) {
+        const ahead = (crossing - along) * car.dir;
+        if (ahead > 0.25 && ahead < 12 && (!nextSignal || ahead < nextSignal.ahead)) {
+          nextSignal = { crossing, ahead };
+        }
+      }
+      if (!brake && nextSignal) {
+        const signal = getTrafficSignalState(axis, world.trafficSignalTime);
+        const stoppingDistance = (car.speed * car.speed) / (2 * decel) + car.length * 0.5 + 1.7;
+        if (signal === 'red' || (signal === 'amber' && nextSignal.ahead > stoppingDistance)) {
+          if (nextSignal.ahead <= Math.max(9, stoppingDistance + 1.2)) {
+            brake = true;
+            if (nextSignal.ahead < stoppingDistance + 0.45) emergency = true;
           }
-          if (shouldBrake) break;
-          for (let d = 0; d < world.dogs.length; d++) {
-            const dog = world.dogs[d];
-            if (Math.abs(dog.x - cwX) < 2.0 && dog.z > 1.2 && dog.z < 7.6) {
-              shouldBrake = true;
-              break;
-            }
+        }
+      }
+
+      if (!brake && axis === 'z' && route) {
+        for (const crossingZ of crossings) {
+          const ahead = (crossingZ - along) * car.dir;
+          if (ahead <= 0.6 || ahead >= 7.5) continue;
+          const conflict = world.cars.some((other) => {
+            if (other.id === car.id || other.turnState || getCarAxis(other) !== 'x' || other.speed < 0.35) return false;
+            const otherRoute = other.routeId ? DISTRICT_TRAFFIC_ROUTES.find((c) => c.id === other.routeId) ?? null : null;
+            const otherCenter = otherRoute?.center ?? COURSE.road.centerZ;
+            return Math.abs(otherCenter - crossingZ) < 0.1 &&
+              Math.abs(other.x - route.center) < other.length * 0.5 + 3.2 &&
+              Math.abs(other.z - crossingZ) < 2;
+          });
+          if (conflict) { brake = true; if (ahead < 2.2) emergency = true; break; }
+        }
+      }
+
+      const span = Math.max(1, max - min);
+      const wrapped = (from: number, to: number) => {
+        let d = (to - from) * car.dir;
+        if (d < -span * 0.5) d += span;
+        if (d > span * 0.5) d -= span;
+        return d;
+      };
+      for (let j = 0; j < world.cars.length; j++) {
+        if (j === i) continue;
+        const other = world.cars[j];
+        if (other.turnState || getCarAxis(other) !== axis || getRouteKey(other) !== getRouteKey(car) ||
+          other.dir !== car.dir || Math.abs(getCarAcross(other) - across) > 1.45) continue;
+        const minGap = (car.length + other.length) * 0.5 + 2.2;
+        const distance = wrapped(along, getCarAlong(other));
+        if (distance > 0 && distance < minGap + 6) {
+          brake = true;
+          if (distance <= minGap) { emergency = true; gapAllowed = distance - minGap; }
+        }
+      }
+
+      car.braking = brake;
+      if (brake) car.speed = Math.max(0, car.speed - decel * (emergency ? 1.15 : 0.72) * dt);
+      else car.speed = Math.min(car.cruiseSpeed, car.speed + accel * dt);
+      if (emergency && gapAllowed !== null && gapAllowed <= 0) car.speed = 0;
+
+      if (!brake && nextSignal && nextSignal.ahead <= 2.05 &&
+        getTrafficSignalState(axis, world.trafficSignalTime) === 'green') {
+        const junctionX = axis === 'x' ? nextSignal.crossing : center;
+        const junctionZ = axis === 'x' ? center : nextSignal.crossing;
+        const intent = getTrafficTurnIntent(car.id, axis, car.dir, junctionX, junctionZ);
+        if (intent) {
+          const turn = createTrafficTurnState(car, axis, center, nextSignal.crossing, intent);
+          if (turn) {
+            car.turnState = turn;
+            car.x = turn.p0X;
+            car.z = turn.p0Z;
+            beganTurn = true;
+            car.braking = false;
+            car.speed = Math.min(car.speed, Math.max(1.7, car.cruiseSpeed * 0.68));
           }
         }
-        if (shouldBrake) break;
+      }
+
+      if (car.turnState) advanceTrafficTurn(car, dt);
+      else {
+        const movement = car.dir * car.speed * dt;
+        if (axis === 'x') car.x += movement;
+        else car.z += movement;
+        car.velocityX = undefined;
+        car.velocityZ = undefined;
+        car.headingYaw = undefined;
       }
     }
 
-    // Secondary-street zebra crossings: yield at each residential junction.
-    if (!shouldBrake && car.routeMinX !== undefined) {
-      const route = DISTRICT_TRAFFIC_ROUTES.find((candidate) => candidate.id === car.routeId);
-      for (const crossingX of route?.crossingXs ?? []) {
-        const ahead = (crossingX - car.x) * car.dir;
-        if (ahead <= 0.8 || ahead >= 6.8) continue;
-        const inCrossing = (x: number, z: number) => Math.abs(x - crossingX) < 2 && Math.abs(z - car.z) < 3.25;
-        if (inCrossing(playerX, playerZ) || world.npcs.some((npc) => inCrossing(npc.x, npc.z)) || world.dogs.some((dog) => inCrossing(dog.x, dog.z))) {
-          shouldBrake = true;
-          if (ahead < 2.3) emergencyStop = true;
-          break;
-        }
-      }
-    }
-
-    // Keep safe bumper-to-bumper following distance (including wrap-around seam!)
-    let minGapAllowed: number | null = null;
-    for (let j = 0; j < world.cars.length; j++) {
-      if (i === j) continue;
-      const other = world.cars[j];
-      if (other.dir !== car.dir || Math.abs(other.z - car.z) > 1.45 || other.routeMinX !== car.routeMinX) continue;
-      const minBumperDist = (car.length + other.length) * 0.5 + 2.2;
-      const span = (car.routeMaxX ?? ROAD_WRAP_X) - (car.routeMinX ?? -ROAD_WRAP_X);
-      const centerDist = wrappedForwardDist(car.x, other.x, car.dir, span);
-      if (centerDist > 0 && centerDist < minBumperDist + 6.0) {
-        shouldBrake = true;
-        if (centerDist <= minBumperDist) {
-          emergencyStop = true;
-          minGapAllowed = centerDist - minBumperDist;
-        }
-      }
-    }
-
-    car.braking = shouldBrake;
-    const prevSpd = car.speed;
-    const spec = CAR_SPECS_BY_ID[car.id] ?? { mass: 1000, width: 1.62, height: 1.42, wheelRadius: 0.3, maxBrakeMu: 0.78 };
-    const maxBrakeDecel = computeBrakingDecel(spec.maxBrakeMu); // real tire-asphalt deceleration (~7.6 m/s²)
-    const maxEngineAccel = 2.6 + (980 / Math.max(700, spec.mass)) * 0.9; // heavier wagon accelerates slower
-
-    if (shouldBrake) {
-      const brakeStrength = emergencyStop ? maxBrakeDecel * 1.15 : maxBrakeDecel * 0.72;
-      car.speed = Math.max(0, car.speed - brakeStrength * dt);
-    } else {
-      car.speed = Math.min(car.cruiseSpeed, car.speed + maxEngineAccel * dt);
-    }
-    if (emergencyStop && minGapAllowed !== null && minGapAllowed <= 0) {
-      car.speed = 0;
-    }
-
-    // Physical suspension pitch spring-damper driven by longitudinal acceleration (nose-dive on brake, squat on launch)
-    const accel = (car.speed - prevSpd) / Math.max(dt, 0.001);
-    const targetPitch = Math.max(-0.048, Math.min(0.036, accel * 0.0055));
-    const pK = 36;
-    const pDamp = 7.5;
-    car.pitchVel = (car.pitchVel ?? 0) + (pK * (targetPitch - (car.pitch ?? 0)) - pDamp * (car.pitchVel ?? 0)) * dt;
+    const acceleration = (car.speed - previous) / Math.max(dt, 0.001);
+    const targetPitch = Math.max(-0.048, Math.min(0.036, acceleration * 0.0055));
+    car.pitchVel = (car.pitchVel ?? 0) + (36 * (targetPitch - (car.pitch ?? 0)) - 7.5 * (car.pitchVel ?? 0)) * dt;
     car.pitch = (car.pitch ?? 0) + car.pitchVel * dt;
-    car.prevSpeed = prevSpd;
-
-    const nextX = car.x + car.dir * car.speed * dt;
-    car.x = nextX;
-    // Exact rolling without slipping: theta = s / R_wheel
+    car.prevSpeed = previous;
     car.wheelRot += (car.speed * dt) / (car.wheelRadius ?? 0.3);
     car.y = 0.025;
 
-    // Solid mass-weighted Car <-> NPC / Dog / Cat collision (prevents ghost pass-through!)
-    const carBox = {
-      x: car.x,
-      z: car.z,
-      halfLen: car.length * 0.5,
-      halfWidth: (car.width ?? 1.62) * 0.5,
-      vx: car.dir * car.speed,
-      vz: 0,
-      mass: car.mass ?? spec.mass,
-      yaw: car.dir === 1 ? 0 : Math.PI,
+    const velocity = getCarVelocity(car);
+    const carYaw = getCarYaw(car);
+    const box = {
+      x: car.x, z: car.z,
+      halfLen: car.length * 0.5, halfWidth: laneHalf,
+      vx: velocity.vx, vz: velocity.vz,
+      mass: car.mass ?? spec.mass, yaw: carYaw,
     };
-    for (let n = 0; n < world.npcs.length; n++) {
-      const npc = world.npcs[n];
-      const bNpc = { x: npc.x, z: npc.z, vx: npc.vx ?? 0, vz: npc.vz ?? 0, mass: npc.mass ?? 75, radius: npc.radius ?? 0.29 };
-      if (resolveMovingAabbVsCircle(bNpc, carBox, 0.18)) {
-        npc.x = bNpc.x; npc.z = bNpc.z; npc.vx = bNpc.vx; npc.vz = bNpc.vz;
-        npc.bumpTimer = 0.65;
-        car.speed = Math.max(0, carBox.vx * car.dir);
+    for (const npc of world.npcs) {
+      const body = { x: npc.x, z: npc.z, vx: npc.vx ?? 0, vz: npc.vz ?? 0, mass: npc.mass ?? 75, radius: npc.radius ?? 0.29 };
+      if (resolveMovingAabbVsCircle(body, box, 0.18)) {
+        npc.x = body.x; npc.z = body.z; npc.vx = body.vx; npc.vz = body.vz; npc.bumpTimer = 0.65;
+        const forwardX = Math.cos(carYaw);
+        const forwardZ = -Math.sin(carYaw);
+        car.speed = Math.max(0, box.vx * forwardX + box.vz * forwardZ);
       }
     }
-    for (let d = 0; d < world.dogs.length; d++) {
-      const dog = world.dogs[d];
-      const bDog = { x: dog.x, z: dog.z, vx: dog.vx ?? 0, vz: dog.vz ?? 0, mass: dog.mass ?? 20, radius: dog.radius ?? 0.22 };
-      if (resolveMovingAabbVsCircle(bDog, carBox, 0.22)) {
-        dog.x = bDog.x; dog.z = bDog.z; dog.vx = bDog.vx; dog.vz = bDog.vz;
-      }
+    for (const dog of world.dogs) {
+      const body = { x: dog.x, z: dog.z, vx: dog.vx ?? 0, vz: dog.vz ?? 0, mass: dog.mass ?? 20, radius: dog.radius ?? 0.22 };
+      if (resolveMovingAabbVsCircle(body, box, 0.22)) { dog.x = body.x; dog.z = body.z; dog.vx = body.vx; dog.vz = body.vz; }
     }
-    for (let c = 0; c < world.cats.length; c++) {
-      const cat = world.cats[c];
-      const bCat = { x: cat.x, z: cat.z, vx: cat.vx ?? 0, vz: cat.vz ?? 0, mass: cat.mass ?? 4.5, radius: cat.radius ?? 0.17 };
-      if (resolveMovingAabbVsCircle(bCat, carBox, 0.25)) {
-        cat.x = bCat.x; cat.z = bCat.z; cat.vx = bCat.vx; cat.vz = bCat.vz;
-      }
+    for (const cat of world.cats) {
+      const body = { x: cat.x, z: cat.z, vx: cat.vx ?? 0, vz: cat.vz ?? 0, mass: cat.mass ?? 4.5, radius: cat.radius ?? 0.17 };
+      if (resolveMovingAabbVsCircle(body, box, 0.25)) { cat.x = body.x; cat.z = body.z; cat.vx = body.vx; cat.vz = body.vz; }
     }
 
-    // Wrap cleanly ONLY if the lane spawn end is free of same-lane cars
-    const routeMin = car.routeMinX ?? -ROAD_WRAP_X;
-    const routeMax = car.routeMaxX ?? ROAD_WRAP_X;
-    if (car.dir === 1 && car.x > routeMax) {
-      const targetWrap = routeMin;
-      const blocked = world.cars.some(
-        (o) => o.id !== car.id && o.dir === 1 && Math.abs(o.z - car.z) < 1.45 && o.routeMinX === car.routeMinX && Math.abs(o.x - targetWrap) < 8.5
+    if (!wasTurning && !beganTurn && !car.turnState) {
+      const next = getCarAlong(car);
+      const blocked = (target: number) => world.cars.some((other) =>
+        other.id !== car.id && !other.turnState && getCarAxis(other) === axis &&
+        getRouteKey(other) === getRouteKey(car) && other.dir === car.dir &&
+        Math.abs(getCarAcross(other) - across) <= 1.45 &&
+        Math.abs(getCarAlong(other) - target) < 8.5
       );
-      if (!blocked) car.x = targetWrap;
-      else car.speed = 0;
-    }
-    if (car.dir === -1 && car.x < routeMin) {
-      const targetWrap = routeMax;
-      const blocked = world.cars.some(
-        (o) => o.id !== car.id && o.dir === -1 && Math.abs(o.z - car.z) < 1.45 && o.routeMinX === car.routeMinX && Math.abs(o.x - targetWrap) < 8.5
-      );
-      if (!blocked) car.x = targetWrap;
-      else car.speed = 0;
+      if (car.dir === 1 && next > max) {
+        if (!blocked(min)) { if (axis === 'x') car.x = min; else car.z = min; }
+        else car.speed = 0;
+      } else if (car.dir === -1 && next < min) {
+        if (!blocked(max)) { if (axis === 'x') car.x = max; else car.z = max; }
+        else car.speed = 0;
+      }
     }
   }
 
@@ -1935,8 +2057,8 @@ export function stepLivingWorld(
       const r = 0.55 + ((attempt * 0.39) % 1.45);
       const tx = homeX + Math.cos(a) * r;
       const tz = homeZ + Math.sin(a) * r;
-      // Never land directly in the active car lanes (z in 1.7..7.1)
-      if (tz > 1.7 && tz < 7.1) continue;
+      // Avoid every shared carriageway, including north/south connector streets.
+      if (isOnTrafficLane(tx, tz)) continue;
       if (isPositionClear(tx, tz, 0.28, true)) {
         return { x: tx, z: tz };
       }
@@ -2106,6 +2228,8 @@ export function stepLivingWorld(
           p.stateTimer = 1.8 + (i % 4) * 0.65;
         } else {
           const step = Math.min(dist, 0.52 * dt);
+          const previousX = p.x;
+          const previousZ = p.z;
           const solved = resolveWorldObstacles(
             p.x + (dx / dist) * step,
             p.z + (dz / dist) * step,
@@ -2116,7 +2240,9 @@ export function stepLivingWorld(
           );
           p.x = solved.x;
           p.z = solved.z;
-          if (solved.hit || (p.z > 1.65 && p.z < 7.15)) {
+          if (solved.hit || isOnTrafficLane(p.x, p.z)) {
+            p.x = previousX;
+            p.z = previousZ;
             const safe = pickClearPigeonSpot(p.homeX, p.homeZ, p.peckPhase + i * 1.4);
             p.targetX = safe.x;
             p.targetZ = safe.z;
@@ -2336,14 +2462,12 @@ export function resolveLivingWorldCollisions(
     // All 4 cars are grounded solid vehicles (jump clear above roof height to hop onto/over roof)
     if (player.y > carTop - 0.16) continue;
 
+    const carVelocity = getCarVelocity(car);
     const carBox = {
-      x: car.x,
-      z: car.z,
-      halfLen: car.length * 0.5,
-      halfWidth: (car.width ?? 1.62) * 0.5,
-      vx: car.dir * car.speed,
-      vz: 0,
-      mass: car.mass ?? 1000,
+      x: car.x, z: car.z,
+      halfLen: car.length * 0.5, halfWidth: (car.width ?? 1.62) * 0.5,
+      vx: carVelocity.vx, vz: carVelocity.vz,
+      mass: car.mass ?? 1000, yaw: getCarYaw(car),
     };
     const bP = {
       x: player.x,
@@ -2385,8 +2509,11 @@ export function resolveLivingWorldCollisions(
         z: player.z,
       });
     } else if (dt > 0 && car.speed < 0.5 && (world.carHitCooldown ?? 0) <= 0) {
-      const frontHit = (player.x - car.x) * car.dir > car.length * 0.35;
-      if (frontHit && Math.abs(player.z - car.z) < 1.1) {
+      const axis = getCarAxis(car);
+      const frontDelta = axis === 'x' ? (player.x - car.x) * car.dir : (player.z - car.z) * car.dir;
+      const laneDelta = axis === 'x' ? Math.abs(player.z - car.z) : Math.abs(player.x - car.x);
+      const frontHit = frontDelta > car.length * 0.35;
+      if (frontHit && laneDelta < 1.1) {
         world.carHitCooldown = 2.6;
         car.honkFlash = 0.45;
         events.push({

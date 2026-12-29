@@ -12,6 +12,7 @@ Interaktivní 3D sandbox a pracovní prostředí pro humanoidní lokomoci, anima
 | [Kompletní přehled](./docs/README.md) | Funkce aplikace, spuštění, exporty, ukládání a rozsah projektu. |
 | [Ovládání](./docs/OVLADANI.md) | Klávesnice, gamepad, dotykové ovládání, kamery a režimy. |
 | [Unity export](./docs/UNITY-EXPORT.md) | Obsah balíčku, integrační postup, závislosti a známá omezení. |
+| [Android APK](./docs/ANDROID-APK.md) | Sestavení a instalace samostatné Android aplikace. |
 | [Architektura a vývoj](./docs/ARCHITEKTURA.md) | Struktura zdrojových souborů, vývojové příkazy a CI. |
 
 ## Funkční oblasti

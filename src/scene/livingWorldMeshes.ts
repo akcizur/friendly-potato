@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { LivingWorldState } from '../core/livingWorld';
+import { getTrafficSignalState, type LivingWorldState, type TrafficSignalState } from '../core/livingWorld';
+import { COURSE, DISTRICT_STREETS } from '../core/locomotion';
 import type { CombatSystemState } from '../core/combatRagdoll';
 import { patchPbrMaterial } from './shaderEnhancements';
 import { createBitmapPaletteMaterial, createBitmapPaletteTexture } from './bitmapMaterials';
@@ -1801,10 +1802,86 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
     pigeonVisuals.push({ root: g, bodyGroup, headPivot, wingL, wingR, legs });
   }
 
+  // Traffic signal heads at every mapped junction (four grid rows plus the avenue).
+  const signalVisuals: Array<{
+    axis: 'x' | 'z';
+    red: THREE.MeshStandardMaterial;
+    amber: THREE.MeshStandardMaterial;
+    green: THREE.MeshStandardMaterial;
+  }> = [];
+  const signalPoleGeo = tGeo(new THREE.CylinderGeometry(0.045, 0.06, 2.05, 6));
+  const signalHeadGeo = tGeo(new THREE.BoxGeometry(0.34, 0.78, 0.26));
+  const signalLampGeo = tGeo(new THREE.SphereGeometry(0.078, 8, 6));
+  const signalPoleMat = lpMat({ color: 0x30363b, roughness: 0.82, metalness: 0.25 });
+  const signalHeadMat = lpMat({ color: 0x111519, roughness: 0.72, metalness: 0.18 });
+  const signalOff = { red: 0x3e1717, amber: 0x3a2a12, green: 0x143321 };
+  const signalOn = { red: 0xff2929, amber: 0xffc247, green: 0x49ef87 };
+  const signalMats = {
+    x: {
+      red: lpMat({ color: signalOff.red, emissive: signalOff.red, emissiveIntensity: 0.15, roughness: 0.35 }),
+      amber: lpMat({ color: signalOff.amber, emissive: signalOff.amber, emissiveIntensity: 0.15, roughness: 0.35 }),
+      green: lpMat({ color: signalOff.green, emissive: signalOff.green, emissiveIntensity: 0.15, roughness: 0.35 }),
+    },
+    z: {
+      red: lpMat({ color: signalOff.red, emissive: signalOff.red, emissiveIntensity: 0.15, roughness: 0.35 }),
+      amber: lpMat({ color: signalOff.amber, emissive: signalOff.amber, emissiveIntensity: 0.15, roughness: 0.35 }),
+      green: lpMat({ color: signalOff.green, emissive: signalOff.green, emissiveIntensity: 0.15, roughness: 0.35 }),
+    },
+  };
+  const addTrafficSignal = (junctionX: number, junctionZ: number, axis: 'x' | 'z') => {
+    const post = new THREE.Group();
+    post.name = `TrafficSignal-${axis}-${junctionX}-${junctionZ}`;
+    const px = junctionX + (axis === 'x' ? -3.0 : 3.0);
+    const pz = junctionZ - 3.0;
+    const pole = new THREE.Mesh(signalPoleGeo, signalPoleMat);
+    pole.position.set(px, 1.03, pz);
+    pole.castShadow = true;
+    post.add(pole);
+    const head = new THREE.Mesh(signalHeadGeo, signalHeadMat);
+    head.position.set(px, 2.18, pz);
+    head.castShadow = true;
+    post.add(head);
+    const mats = signalMats[axis];
+    const red = new THREE.Mesh(signalLampGeo, mats.red);
+    const amber = new THREE.Mesh(signalLampGeo, mats.amber);
+    const green = new THREE.Mesh(signalLampGeo, mats.green);
+    red.position.set(px, 2.43, pz + 0.145);
+    amber.position.set(px, 2.19, pz + 0.145);
+    green.position.set(px, 1.95, pz + 0.145);
+    post.add(red, amber, green);
+    root.add(post);
+    signalVisuals.push({ axis, ...mats });
+  };
+  for (const junctionX of DISTRICT_STREETS.vertical) {
+    for (const junctionZ of [...DISTRICT_STREETS.horizontal, COURSE.road.centerZ]) {
+      addTrafficSignal(junctionX, junctionZ, 'x');
+      addTrafficSignal(junctionX, junctionZ, 'z');
+    }
+  }
+  const applySignalMaterial = (material: THREE.MeshStandardMaterial, lit: boolean, color: number, offColor: number) => {
+    material.color.setHex(lit ? color : offColor);
+    material.emissive.setHex(lit ? color : offColor);
+    material.emissiveIntensity = lit ? 1.8 : 0.13;
+  };
+  const syncSignals = (world: LivingWorldState) => {
+    const states: Record<'x' | 'z', TrafficSignalState> = {
+      x: getTrafficSignalState('x', world.trafficSignalTime),
+      z: getTrafficSignalState('z', world.trafficSignalTime),
+    };
+    for (const signal of signalVisuals) {
+      const state = states[signal.axis];
+      applySignalMaterial(signal.red, state === 'red', signalOn.red, signalOff.red);
+      applySignalMaterial(signal.amber, state === 'amber', signalOn.amber, signalOff.amber);
+      applySignalMaterial(signal.green, state === 'green', signalOn.green, signalOff.green);
+    }
+  };
+  syncSignals(initial);
+
   return {
     root,
     sync(world: LivingWorldState, combat?: CombatSystemState) {
       const t = world.timeOfDayHours * 3600;
+      syncSignals(world);
 
       for (let i = 0; i < world.npcs.length; i++) {
         const npc = world.npcs[i];
@@ -2126,7 +2203,9 @@ export function createLivingWorldVisuals(initial: LivingWorldState): LivingWorld
         const bounce = car.bouncePhase && car.bouncePhase > 0 ? Math.abs(Math.sin(car.bouncePhase * 2.2)) * 0.08 : 0;
         const idleVib = car.speed > 0.25 ? Math.sin(t * 24 + i * 1.7) * 0.004 : 0;
         v.root.position.set(car.x, (car.y ?? 0.025) + bounce, car.z);
-        v.root.rotation.y = car.dir === 1 ? 0 : Math.PI;
+        v.root.rotation.y = car.headingYaw ?? (car.routeAxis === 'z'
+          ? (car.dir === 1 ? -Math.PI / 2 : Math.PI / 2)
+          : (car.dir === 1 ? 0 : Math.PI));
         v.bodyGroup.position.y = idleVib;
         v.bodyGroup.rotation.z = car.pitch ?? (car.braking && car.speed > 0.3 ? -0.028 : 0);
         for (let w = 0; w < v.wheels.length; w++) {

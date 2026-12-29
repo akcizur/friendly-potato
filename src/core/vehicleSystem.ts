@@ -858,9 +858,9 @@ export function stepVehicleSystem(
     const conditionScale = 0.68 + 0.32 * (v.condition / 100);
     if (vLong < -0.5 && brk > 0.1) {
       v.gear = -1;
-    } else if (Math.abs(vLong) < 0.8 && brk > 0.15 && thr < 0.05) {
+    } else if (Math.abs(vLong) < 0.25 && brk > 0.15 && thr < 0.05) {
       v.gear = -1;
-    } else if (vLong >= -0.3) {
+    } else if (vLong >= -0.3 && !(v.gear === -1 && brk > 0.1 && thr < 0.05)) {
       const absKmh = Math.max(0, vLong * 3.6);
       const gearThresholds = [0, 32, 62, 95, 128];
       let nextG = 1;
@@ -889,10 +889,14 @@ export function stepVehicleSystem(
     // Longitudinal forces
     let driveForce = 0;
     if (v.gear === -1 && brk > 0.05 && v.engineOn) {
-      // Reverse drive
-      const revLimit = 11.5; // ~41 km/h reverse
-      const revFade = vLong < -revLimit ? 0 : 1 - Math.max(0, (-vLong - revLimit + 2) * 0.5);
-      driveForce = -brk * spec.maxTorqueNm * 3.1 * conditionScale * revFade;
+      // Reverse uses the actual reverse gear ratio and final drive. The previous
+      // flat torque multiplier produced only a few hundred newtons, so cars
+      // barely moved backwards and heavier vehicles could not reverse at all.
+      const revLimit = spec.id === 'tatra_815' ? 4.2 : 6.5; // ~15 km/h truck, ~23 km/h cars
+      const revFade = vLong < -revLimit ? 0 : 1 - Math.max(0, (-vLong - revLimit + 1.5) / 1.5);
+      const reverseWheelForce = spec.maxTorqueNm * Math.abs(GEAR_RATIOS[0]) * FINAL_DRIVE / Math.max(0.2, spec.wheelRadius);
+      const reverseForce = Math.min(spec.maxTorqueNm * 44, reverseWheelForce * 0.72);
+      driveForce = -brk * reverseForce * conditionScale * surfaceGrip * revFade;
     } else if (thr > 0.01 && v.engineOn) {
       // Realistic torque curve peaking mid-RPM
       const rpmNorm = Math.max(0, Math.min(1, (v.rpm - 850) / 6200));

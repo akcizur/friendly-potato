@@ -264,7 +264,7 @@ export const VehicleHud: React.FC<VehicleHudProps> = ({
                 {Math.round(car.speedKmh)}
               </div>
               <div className="mt-0.5 text-[9.5px] uppercase tracking-wider text-[#a69f92]">
-                km/h · {spec.drivetrain}
+                km/h · {car.gear === -1 ? 'ZPÁTEČKA' : car.gear === 0 ? 'NEUTRÁL' : spec.drivetrain}
               </div>
             </div>
           </div>
@@ -540,7 +540,7 @@ export const VehicleHud: React.FC<VehicleHudProps> = ({
             </section>
 
             <p className="text-[9.5px] leading-relaxed text-[#787166]">
-              WASD řízení · Space ruční brzda / drift · Shift nitro · L světla · H výstražná · K klakson · R silnice · E nastoupit/vystoupit
+              W vpřed · S brzda / zpátečka po zastavení · A/D zatáčení · Space ruční brzda · Shift nitro · L světla · H výstražná · K klakson · R silnice · E nastoupit/vystoupit
             </p>
           </div>
         </aside>

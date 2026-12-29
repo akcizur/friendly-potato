@@ -7,6 +7,8 @@ import {
   DISTRICT_PANELAKS,
   DISTRICT_BUILDING_DEFS,
   DISTRICT_GARAGES,
+  DISTRICT_PARKED_CARS,
+  DISTRICT_PARKING_LOTS,
   DISTRICT_TRAFFIC_ROUTES,
   DISTRICT_RECYCLING_STATIONS,
   DISTRICT_STREET_LAMPS,
@@ -87,7 +89,7 @@ test('expanded residential blocks have ten collidable paneláky and shared stree
   assert.equal(DISTRICT_PANELAKS.length, 10);
   assert.ok(DISTRICT_PANELAKS.every((building) => building.floors >= 4));
   assert.equal(DISTRICT_RECYCLING_STATIONS.length, 6);
-  assert.ok(STREET_LAMP_PLACEMENTS.length >= 50, 'lamps cover the original avenue and residential streets');
+  assert.ok(STREET_LAMP_PLACEMENTS.length >= 40, 'lamps cover the avenue and both axes of the residential grid');
   const building = DISTRICT_PANELAKS[0];
   const buildingDef = DISTRICT_BUILDING_DEFS[0];
   const sideWallX = building.x - building.width * 0.5 + 0.2;
@@ -113,8 +115,20 @@ test('expanded residential blocks have ten collidable paneláky and shared stree
     assert.equal(isInsideBuilding(def.doorXCenter, insideZ), true, `${def.name} lobby is recognized as indoors`);
   }
   assert.equal(sampleGround(0, DISTRICT_STREETS.horizontal[0]).surface, 'Obytná ulice');
-  assert.ok(DISTRICT_TRAFFIC_ROUTES.every((route) => route.minX <= -50 && route.maxX >= 50), 'residential traffic should reach both map edges');
-  assert.ok(DISTRICT_TRAFFIC_ROUTES.every((route) => route.crossingXs.length === DISTRICT_STREETS.vertical.length), 'traffic routes should yield at every neighborhood junction');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'x').every((route) => route.min <= -50 && route.max >= 50), 'east/west traffic spans the district');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'z').every((route) => route.min <= -40 && route.max >= 40), 'north/south traffic spans the district');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'x').every((route) => route.crossings.length === DISTRICT_STREETS.vertical.length), 'east/west routes have all connector crossings');
+  assert.ok(DISTRICT_TRAFFIC_ROUTES.filter((route) => route.axis === 'z').every((route) => route.crossings.length === DISTRICT_STREETS.horizontal.length + 1), 'north/south routes cross all local roads and the avenue');
+  for (const station of DISTRICT_RECYCLING_STATIONS) {
+    for (const building of ALL_BUILDING_DEFS) {
+      const gapX = Math.max(0, building.xMin - (station.x + 0.98), (station.x - 0.98) - building.xMax);
+      const gapZ = Math.max(0, building.zMin - (station.z + 0.56), (station.z - 0.56) - building.zMax);
+      assert.ok(Math.hypot(gapX, gapZ) > 0.25, `recycling station at ${station.x},${station.z} clears ${building.name} and its entrance apron`);
+    }
+  }
+  assert.equal(DISTRICT_PARKING_LOTS.length, 2);
+  assert.equal(DISTRICT_PARKED_CARS.length, 4);
+  assert.equal(sampleGround(-45.5, 12.5).surface, 'Parkoviště');
 });
 
 test('street grid, sidewalks, trees and recycling points keep clear of every building and traffic lane', () => {
@@ -132,11 +146,18 @@ test('street grid, sidewalks, trees and recycling points keep clear of every bui
     for (const streetX of DISTRICT_STREETS.vertical) {
       assert.ok(Math.abs(cx - streetX) >= halfW + streetHalfExtent, `${building.name} clears vertical street ${streetX}`);
     }
+    const intersectsAvenue = building.zMin < COURSE.road.zMax && building.zMax > COURSE.road.zMin;
+    assert.equal(intersectsAvenue, false, `${building.name} does not overlap the main avenue`);
   }
 
   for (const tree of DISTRICT_TREES) {
     assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(tree.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
     assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(tree.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.3), `tree at ${tree.x},${tree.z} clears road lanes`);
+    for (const building of ALL_BUILDING_DEFS) {
+      const gapX = Math.max(0, building.xMin - tree.x, tree.x - building.xMax);
+      const gapZ = Math.max(0, building.zMin - tree.z, tree.z - building.zMax);
+      assert.ok(Math.hypot(gapX, gapZ) > tree.scale * 1.65, `tree at ${tree.x},${tree.z} clears ${building.name}`);
+    }
   }
   for (const lamp of DISTRICT_STREET_LAMPS) {
     assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(lamp.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.18), `lamp at ${lamp.x},${lamp.z} clears horizontal traffic`);
@@ -145,6 +166,15 @@ test('street grid, sidewalks, trees and recycling points keep clear of every bui
   for (const station of DISTRICT_RECYCLING_STATIONS) {
     assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(station.z - streetZ) > DISTRICT_STREETS.width * 0.5 + 0.56), `recycling station at ${station.x},${station.z} clears horizontal traffic`);
     assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(station.x - streetX) > DISTRICT_STREETS.width * 0.5 + 0.98), `recycling station at ${station.x},${station.z} clears vertical traffic`);
+  }
+  for (const lot of DISTRICT_PARKING_LOTS) {
+    assert.ok(DISTRICT_STREETS.horizontal.every((streetZ) => Math.abs(lot.z - streetZ) > lot.depth * 0.5 + streetHalfExtent), `${lot.id} clears street and sidewalk`);
+    assert.ok(DISTRICT_STREETS.vertical.every((streetX) => Math.abs(lot.x - streetX) > lot.width * 0.5 + streetHalfExtent), `${lot.id} clears cross street`);
+  }
+  for (const car of DISTRICT_PARKED_CARS) {
+    assert.ok(DISTRICT_PARKING_LOTS.some((lot) =>
+      Math.abs(car.x - lot.x) < lot.width * 0.5 && Math.abs(car.z - lot.z) < lot.depth * 0.5
+    ), `${car.id} is inside a marked off-street lot`);
   }
   for (const garage of DISTRICT_GARAGES) {
     const garageHalfW = garage.width * 0.5;

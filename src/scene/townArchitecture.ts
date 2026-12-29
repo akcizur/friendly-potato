@@ -572,39 +572,78 @@ export function buildHorizonTown(res: TownResources, pal: TownPalette): THREE.Gr
     { x: -55, z: -12, w: 10, h: 10.5, d: 13, wall: 0xaab2b8, floors: 4, cols: 5, seed: 77 },
     { x: 55, z: -13, w: 10, h: 11.5, d: 14, wall: 0xbab2a6, floors: 5, cols: 5, seed: 88 },
   ];
-  for (const t of towers) {
+  for (let towerIndex = 0; towerIndex < towers.length; towerIndex++) {
+    const t = towers[towerIndex];
     const mat = patchPbrMaterial(
       new THREE.MeshStandardMaterial({ color: t.wall, roughness: 0.9, metalness: 0.0, flatShading: true }),
       { heightFog: true }
     );
     res.materials.push(mat);
-    addPart(res, g, new THREE.BoxGeometry(t.w, t.h, t.d), mat, t.x, t.h * 0.5, t.z, false, true);
-    // Clean geometric plain-color window tiles facing the town center
-    const facingZ = t.z < 0 ? t.z + t.d * 0.5 + 0.04 : t.z - t.d * 0.5 - 0.04;
-    const facingX = t.x < 0 ? t.x + t.w * 0.5 + 0.04 : t.x - t.w * 0.5 - 0.04;
+
+    // Close-range version keeps individual windows and roof equipment.
+    const high = new THREE.Group();
+    addPart(res, high, new THREE.BoxGeometry(t.w, t.h, t.d), mat, 0, t.h * 0.5, 0, false, true);
+
+    // Windows face the town center. Coordinates are local to the LOD anchor.
+    const facingZ = t.z < 0 ? t.d * 0.5 + 0.04 : -t.d * 0.5 - 0.04;
+    const facingX = t.x < 0 ? t.w * 0.5 + 0.04 : -t.w * 0.5 - 0.04;
     const sideTower = Math.abs(t.x) >= 35;
     if (!sideTower) {
       for (let fl = 0; fl < t.floors; fl++) {
         for (let co = 0; co < t.cols; co++) {
           const lit = ((fl * 7 + co * 13 + t.seed) % 5) === 0;
-          const wx = t.x - t.w * 0.4 + (co / Math.max(1, t.cols - 1)) * (t.w * 0.8);
+          const wx = -t.w * 0.4 + (co / Math.max(1, t.cols - 1)) * (t.w * 0.8);
           const wy = 1.9 + fl * ((t.h - 2.6) / Math.max(1, t.floors - 1));
-          addPart(res, g, new THREE.BoxGeometry(1.1, 0.95, 0.06), lit ? distWinWarmMat : distWinDarkMat, wx, wy, facingZ, false, false);
+          addPart(
+            res,
+            high,
+            new THREE.BoxGeometry(1.1, 0.95, 0.06),
+            lit ? distWinWarmMat : distWinDarkMat,
+            wx,
+            wy,
+            facingZ,
+            false,
+            false
+          );
         }
       }
     } else {
       for (let fl = 0; fl < t.floors; fl++) {
         for (let co = 0; co < t.cols; co++) {
           const lit = ((fl * 5 + co * 11 + t.seed) % 5) === 0;
-          const wz = t.z - t.d * 0.38 + (co / Math.max(1, t.cols - 1)) * (t.d * 0.76);
+          const wz = -t.d * 0.38 + (co / Math.max(1, t.cols - 1)) * (t.d * 0.76);
           const wy = 1.9 + fl * ((t.h - 2.6) / Math.max(1, t.floors - 1));
-          addPart(res, g, new THREE.BoxGeometry(0.06, 0.95, 1.1), lit ? distWinWarmMat : distWinDarkMat, facingX, wy, wz, false, false);
+          addPart(
+            res,
+            high,
+            new THREE.BoxGeometry(0.06, 0.95, 1.1),
+            lit ? distWinWarmMat : distWinDarkMat,
+            facingX,
+            wy,
+            wz,
+            false,
+            false
+          );
         }
       }
     }
-    addPart(res, g, new THREE.BoxGeometry(t.w + 0.5, 0.4, t.d + 0.5), pal.concreteDark, t.x, t.h + 0.2, t.z, false, false);
-    addPart(res, g, makeChamferBox(2.8, 1.55, 2.3, 0.08), pal.concreteDark, t.x + t.w * 0.18, t.h + 0.95, t.z, false, false);
-    addPart(res, g, new THREE.CylinderGeometry(0.05, 0.08, 2.4, 5), pal.steelDark, t.x - t.w * 0.24, t.h + 1.4, t.z, false, false);
+    addPart(res, high, new THREE.BoxGeometry(t.w + 0.5, 0.4, t.d + 0.5), pal.concreteDark, 0, t.h + 0.2, 0, false, false);
+    addPart(res, high, makeChamferBox(2.8, 1.55, 2.3, 0.08), pal.concreteDark, t.w * 0.18, t.h + 0.95, 0, false, false);
+    addPart(res, high, new THREE.CylinderGeometry(0.05, 0.08, 2.4, 5), pal.steelDark, -t.w * 0.24, t.h + 1.4, 0, false, false);
+
+    // Distant proxy preserves the skyline silhouette with only a few shadow-free meshes.
+    const low = new THREE.Group();
+    addPart(res, low, new THREE.BoxGeometry(t.w, t.h, t.d), mat, 0, t.h * 0.5, 0, false, false);
+    addPart(res, low, new THREE.BoxGeometry(t.w + 0.5, 0.4, t.d + 0.5), pal.concreteDark, 0, t.h + 0.2, 0, false, false);
+    addPart(res, low, new THREE.BoxGeometry(2.8, 1.2, 2.3), pal.concreteDark, t.w * 0.18, t.h + 0.8, 0, false, false);
+
+    const towerLod = new THREE.LOD();
+    towerLod.name = `HorizonTowerLOD_${towerIndex + 1}`;
+    towerLod.position.set(t.x, 0, t.z);
+    towerLod.autoUpdate = false;
+    towerLod.addLevel(high, 0);
+    towerLod.addLevel(low, 38);
+    g.add(towerLod);
   }
 
   // 2. Traditional Czech pitched-roof townhouses with dormers (crisp solid colors)
@@ -672,14 +711,61 @@ export function buildHorizonTown(res: TownResources, pal: TownPalette): THREE.Gr
     [25, 20, 'green', 1.25], [32, 18, 'autumn', 1.2], [-30, 0.0, 'green', 1.1],
     [30, 0.0, 'autumn', 1.15],
   ];
+  // Shared shadow-free proxy geometry keeps distant tree variants inexpensive.
+  const lowTreeTrunkGeo = new THREE.CylinderGeometry(0.13, 0.2, 2.25, 5);
+  const lowTreeCanopyGeo = new THREE.IcosahedronGeometry(1.35, 0);
+  const lowTreeConiferGeo = new THREE.ConeGeometry(1.22, 3.8, 6);
+  res.geometries.push(lowTreeTrunkGeo, lowTreeCanopyGeo, lowTreeConiferGeo);
+  const lowTreeLeafMats = {
+    green: patchPbrMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x548b4f, roughness: 0.9, flatShading: true }),
+      { heightFog: true, rimStrength: 0.16 }
+    ),
+    autumn: patchPbrMaterial(
+      new THREE.MeshStandardMaterial({ color: 0xd96e32, roughness: 0.9, flatShading: true }),
+      { heightFog: true, rimStrength: 0.16 }
+    ),
+    conifer: patchPbrMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x3b6e49, roughness: 0.9, flatShading: true }),
+      { heightFog: true, rimStrength: 0.16 }
+    ),
+  };
+  res.materials.push(lowTreeLeafMats.green, lowTreeLeafMats.autumn, lowTreeLeafMats.conifer);
+
   for (let i = 0; i < beltSpots.length; i++) {
     const [tx, tz, kind, sc] = beltSpots[i];
-    const tree = buildRealisticTree(res, pal, kind, i * 3.7 + 1.2, false);
-    tree.position.set(tx, 0, tz);
-    tree.scale.setScalar(sc);
-    tree.rotation.y = i * 1.4;
-    g.add(tree);
-  }
+    const highTree = buildRealisticTree(res, pal, kind, i * 3.7 + 1.2, false);
+    const lowTree = new THREE.Group();
+    const trunk = new THREE.Mesh(lowTreeTrunkGeo, pal.trunk);
+    trunk.position.y = 1.12;
+    trunk.castShadow = false;
+    trunk.receiveShadow = false;
+    lowTree.add(trunk);
 
+    if (kind === 'conifer') {
+      const crown = new THREE.Mesh(lowTreeConiferGeo, lowTreeLeafMats.conifer);
+      crown.position.y = 3.15;
+      crown.castShadow = false;
+      crown.receiveShadow = false;
+      lowTree.add(crown);
+    } else {
+      const crown = new THREE.Mesh(lowTreeCanopyGeo, lowTreeLeafMats[kind]);
+      crown.position.set(0, 3.15, 0);
+      crown.scale.set(1.05, 0.9, 1.0);
+      crown.castShadow = false;
+      crown.receiveShadow = false;
+      lowTree.add(crown);
+    }
+
+    const treeLod = new THREE.LOD();
+    treeLod.name = `HorizonTreeLOD_${i + 1}`;
+    treeLod.position.set(tx, 0, tz);
+    treeLod.rotation.y = i * 1.4;
+    treeLod.scale.setScalar(sc);
+    treeLod.autoUpdate = false;
+    treeLod.addLevel(highTree, 0);
+    treeLod.addLevel(lowTree, 24);
+    g.add(treeLod);
+  }
   return g;
 }

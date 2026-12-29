@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSE, DISTRICT_BUILDING_DEFS, DISTRICT_GARAGES, DISTRICT_PANELAKS, DISTRICT_RECYCLING_STATIONS, DISTRICT_STREETS, DISTRICT_TREES, STREET_LAMP_PLACEMENTS, type BuildingDef } from '../core/locomotion';
+import { COURSE, DISTRICT_BUILDING_DEFS, DISTRICT_GARAGES, DISTRICT_PANELAKS, DISTRICT_PARKED_CARS, DISTRICT_PARKING_LOTS, DISTRICT_RECYCLING_STATIONS, DISTRICT_STREETS, DISTRICT_TREES, STREET_LAMP_PLACEMENTS, type BuildingDef } from '../core/locomotion';
 import { createPropPalette, createStreetLamp, type PropResources } from './proceduralProps';
 import { patchPbrMaterial } from './shaderEnhancements';
 import {
@@ -220,13 +220,15 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
     // Tactile yellow warning pads flush on curb edge
     addBox(3.1, 0.012, 0.32, cx, 0.086, road.zMin - 0.22, tactileMat, false, true);
     addBox(3.1, 0.012, 0.32, cx, 0.086, road.zMax + 0.22, tactileMat, false, true);
-    // Crosswalk traffic signs (IP 6) pushed clearly outside pedestrian apron
-    const signN = buildCrosswalkSign(townRes, tPal, 0);
-    signN.position.set(cx + 1.95, 0.08, road.zMin - 0.48);
-    group.add(signN);
-    const signS = buildCrosswalkSign(townRes, tPal, Math.PI);
-    signS.position.set(cx - 1.95, 0.08, road.zMax + 0.48);
-    group.add(signS);
+    // Sign poles stay away from intersections where the north/south road must remain clear.
+    if (!DISTRICT_STREETS.vertical.some((streetX) => Math.abs(streetX - cx) < 0.1)) {
+      const signN = buildCrosswalkSign(townRes, tPal, 0);
+      signN.position.set(cx + 1.95, 0.08, road.zMin - 0.48);
+      group.add(signN);
+      const signS = buildCrosswalkSign(townRes, tPal, Math.PI);
+      signS.position.set(cx - 1.95, 0.08, road.zMax + 0.48);
+      group.add(signS);
+    }
   }
   // Subtle MHD bus bay dashed road marking beside shelter
   for (let bx = 11.4; bx <= 17.6; bx += 1.2) {
@@ -283,6 +285,13 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
       }
       addBox(0.12, 0.012, localRoadWidth + 0.3, x - 1.65, 0.043, z, tactileMat, false, true);
       addBox(0.12, 0.012, localRoadWidth + 0.3, x + 1.65, 0.043, z, tactileMat, false, true);
+    }
+  }
+
+  // The main avenue crosses every north/south connector; zebra stripes align with AI routes.
+  for (const streetX of DISTRICT_STREETS.vertical) {
+    for (let stripe = -2; stripe <= 2; stripe++) {
+      addBox(localRoadWidth - 0.55, 0.012, 0.28, streetX, 0.044, COURSE.road.centerZ + stripe * 0.42, lanePaintMat, false, true);
     }
   }
 
@@ -1068,9 +1077,26 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
   group.add(parked4);
   addGroundAo(20.2, 0.06, 13.8, 4.7, 2.55);
 
-  // 10 systematized street lamps sourced from STREET_LAMP_PLACEMENTS (strictly clear of crosswalks!)
+  // Dedicated off-street parking pockets; positions are shared with collision and GPS.
+  for (const lot of DISTRICT_PARKING_LOTS) {
+    addBox(lot.width, 0.05, lot.depth, lot.x, 0.025, lot.z, cobbleMat, false, true);
+    const lotCars = DISTRICT_PARKED_CARS.filter((car) =>
+      Math.abs(car.x - lot.x) < lot.width * 0.5 + 2.1 &&
+      Math.abs(car.z - lot.z) < lot.depth * 0.5
+    );
+    for (const car of lotCars) {
+      const parked = buildParkedCar(townRes, tPal, car.color, false);
+      parked.position.set(car.x, 0.05, car.z);
+      group.add(parked);
+      addGroundAo(car.x, 0.06, car.z, 2.5, 1.8);
+      addBox(0.07, 0.012, lot.depth - 0.42, car.x + 2.45, 0.056, lot.z, lanePaintMat, false, false);
+    }
+  }
+
+  // Reuse a single lamp mesh set across all sidewalk-safe placements.
+  const streetLampTemplate = createStreetLamp(propRes, pal);
   for (const lpItem of STREET_LAMP_PLACEMENTS) {
-    const lamp = createStreetLamp(propRes, pal);
+    const lamp = streetLampTemplate.clone(true);
     lamp.position.set(lpItem.x, 0.04, lpItem.z);
     lamp.rotation.y = lpItem.rotY;
     group.add(lamp);
@@ -1209,6 +1235,7 @@ export function buildDemoCourse(_maxAnisotropy: number): DemoCourseHandles {
         const lit = ((floor * 13 + col * 7 + b.seed) % 6) < 2;
         const winMat = districtWindows[lit ? 2 + ((floor + col) % 2) : (floor + col) % 2];
         addBox(1.05, 1.1, 0.075, wx, y, faceZ + faceSign * 0.09, winMat, false, true);
+        addBox(1.05, 1.1, 0.075, wx, y, backZ - faceSign * 0.09, winMat, false, true);
         if (floor > 0 && col % 2 === 0) {
           addBox(1.32, 0.12, 0.76, wx, y - 0.63, faceZ + faceSign * 0.39, tPal.concreteDark, true, true);
           addBox(1.3, 0.62, 0.075, wx, y - 0.31, faceZ + faceSign * 0.75, balconyMat, true, true);
