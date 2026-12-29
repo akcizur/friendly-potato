@@ -8,7 +8,7 @@ test('living world spawns exact requested entity counts', () => {
   assert.equal(world.npcs.length, 15, 'expected original residents plus four neighborhood routines');
   assert.equal(world.npcs.filter((n) => n.hasDog).length, 2, 'expected 2 NPCs with dogs');
   assert.equal(world.dogs.length, 2, 'expected 2 dogs');
-  assert.equal(world.cars.length, 8, 'expected 4 avenue cars plus 1 car on each residential street');
+  assert.equal(world.cars.length, 20, 'expected 4 avenue cars plus two-way traffic on all 8 residential streets');
   assert.equal(world.cats.length, 3, 'expected 3 cats');
   assert.equal(world.pigeons.length, 12, 'expected 12 pigeons');
 });
@@ -64,10 +64,10 @@ test('cars yield when player stands in crosswalk ahead of them', () => {
 
 test('autonomous traffic uses period vehicle models and correct truck footprint', () => {
   const world = createInitialLivingWorld();
-  const avenueCars = world.cars.filter((car) => car.routeMinX === undefined);
+  const avenueCars = world.cars.filter((car) => car.routeId === undefined);
   const byStyle = Object.fromEntries(avenueCars.map((car) => [car.bodyStyle, car]));
 
-  assert.equal(world.cars.length, 8);
+  assert.equal(world.cars.length, 20);
   assert.equal(byStyle.skoda_105?.label, 'Škoda 105 L (slonová kost)');
   assert.equal(byStyle.favorit?.label, 'Škoda Favorit 136 L (modrý)');
   assert.equal(byStyle.vb_120?.label, 'Škoda 120 L · VB');
@@ -78,27 +78,32 @@ test('autonomous traffic uses period vehicle models and correct truck footprint'
   assert.equal(truck.width, 2.5);
   assert.equal(truck.mass, 10800);
   assert.ok(truck.cruiseSpeed < byStyle.skoda_105!.cruiseSpeed, 'heavy truck should cruise slower than the 105');
-  assert.ok(world.cars.some((car) => car.routeId === DISTRICT_TRAFFIC_ROUTES[0].id), 'north residential street has traffic');
   for (const route of DISTRICT_TRAFFIC_ROUTES) {
-    assert.ok(world.cars.some((car) => car.routeId === route.id), `${route.id} has traffic`);
-  }
-  for (const car of world.cars.filter((candidate) => candidate.routeId)) {
-    const route = DISTRICT_TRAFFIC_ROUTES.find((candidate) => candidate.id === car.routeId)!;
-    const expectedLane = route.centerZ + (car.dir === 1 ? route.eastLaneOffset : route.westLaneOffset);
-    assert.ok(Math.abs(car.z - expectedLane) < 1e-6, `${car.label} stays in the right-hand lane for its direction`);
-    assert.ok(Math.abs(car.z - route.centerZ) < DISTRICT_STREETS.width * 0.5, `${car.label} remains within the residential road`);
+    const routeCars = world.cars.filter((car) => car.routeId === route.id);
+    assert.equal(routeCars.length, 2, `${route.id} has one vehicle in each direction`);
+    assert.deepEqual(routeCars.map((car) => car.dir).sort(), [-1, 1], `${route.id} is two-way`);
+    for (const car of routeCars) {
+      const expectedAcross = route.center + (car.dir === 1 ? route.positiveLaneOffset : route.negativeLaneOffset);
+      const actualAcross = route.axis === 'x' ? car.z : car.x;
+      const actualAlong = route.axis === 'x' ? car.x : car.z;
+      assert.ok(Math.abs(actualAcross - expectedAcross) < 1e-6, `${car.label} keeps its right-hand lane`);
+      assert.ok(actualAlong >= route.min && actualAlong <= route.max, `${car.label} remains inside its route bounds`);
+      assert.ok(Math.abs(actualAcross - route.center) < DISTRICT_STREETS.width * 0.5, `${car.label} stays inside the carriageway`);
+    }
   }
   assert.ok(world.npcs.some((npc) => npc.name === 'Marek' && npc.waypoints.some((waypoint) => waypoint.activity === 'sweep')));
 });
 
-test('residential traffic yields at neighborhood junction crossings', () => {
+test('north/south residential traffic yields at a zebra crossing and keeps its vertical route axis', () => {
   const world = createInitialLivingWorld();
-  const car = world.cars.find((candidate) => candidate.routeMinX !== undefined)!;
-  car.x = -40;
-  car.speed = car.cruiseSpeed;
-  for (let i = 0; i < 10; i++) stepLivingWorld(world, -34, car.z + 3, 0.04);
+  const car = world.cars.find((candidate) => candidate.routeId === 'residential_west_outer' && candidate.dir === 1)!;
+  car.x = -33.2; car.z = -36.5; car.speed = car.cruiseSpeed;
+  const startZ = car.z;
+  for (let i = 0; i < 10; i++) stepLivingWorld(world, -34, -29.5, 0.04);
   assert.equal(car.braking, true);
   assert.ok(car.speed < car.cruiseSpeed);
+  assert.ok(car.z > startZ);
+  assert.equal(car.x, -33.2);
 });
 
 test('a resident leaves a district panelák, visits recycling, and returns through its door', () => {
