@@ -1,6 +1,6 @@
 {
-  "appId": "com.akcizur.movementanimset",
-  "appName": "Movement Animset",
+  "appId": "cz.akcizur.friendlypotato",
+  "appName": "Friendly Potato",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#11100e",
