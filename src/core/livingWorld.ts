@@ -1,4 +1,4 @@
-import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, WORLD_BOUND_X, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles } from './locomotion';
+import { BUILDING_DOOR_AUTO_OPEN_RADIUS, COURSE, DISTRICT_STREETS, DISTRICT_TRAFFIC_ROUTES, WORLD_BOUND_X, findBuildingAt, getBaseGroundHeight, isBuildingDoorAutoOpen, isPositionClear, resolveWorldObstacles, type DistrictTrafficRoute } from './locomotion';
 import {
   CAR_SPECS_BY_ID,
   CAT_SPEC,
