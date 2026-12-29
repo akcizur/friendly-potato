@@ -149,6 +149,7 @@ import {
   type ElevatorSystemState,
 } from '../core/elevatorSystem';
 import { createApartmentsAndElevatorsVisuals } from './apartmentsAndElevators';
+import { collectSceneLods, updateSceneLods, warmupSceneViews } from './sceneWarmup';
 
 interface SandboxViewportProps {
   simRef: React.MutableRefObject<LocomotionState>;
@@ -1344,9 +1345,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           [atmosphere.group, onionSkin.group, contactShadow, particles.mesh]
         );
 
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    const sceneLods = collectSceneLods(scene);
 
     // Pointer interaction state: MMB/RMB pan + build picking + L-shape belt drag + multi-touch pinch/pan + FPW look
     let isPanning = false;
@@ -3174,6 +3173,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         studioDrawerRef.current === 'none'
           ? fpwCamera
           : camera;
+      updateSceneLods(sceneLods, renderCamera);
       if (postPipeline) {
         const focusDistance =
           renderCamera === camera
@@ -3222,19 +3222,88 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     syncVisuals(0.016, 0.016);
     onHudUpdateRef.current(buildHudSnapshot(simRef.current));
-    if (postPipeline) {
-      postPipeline.render(
-        camera,
-        lastIndoorActive,
-        simRef.current.elapsed,
-        camera.position.distanceTo(_currentTarget)
-      );
-    } else {
-      renderer.render(scene, camera);
-    }
-    onSceneReady?.();
-    if (isSoftwareGl) afterDraw(tick);
-    else frameId = requestAnimationFrame(tick);
+
+    // Seed both perspective camera poses before preparing the three user-facing views.
+    const initialState = simRef.current;
+    fpwYaw = initialState.yaw;
+    fpwPitch = -0.24;
+    const initialLookY = initialState.y + (initialState.isCrouching ? 1.0 : 1.42);
+    const initialPitch = Math.max(-0.78, Math.min(0.32, fpwPitch));
+    const initialHorizontalDistance = thirdCamDist * Math.cos(initialPitch);
+    const initialCameraY = Math.max(
+      initialState.groundHeight + 0.65,
+      initialLookY - Math.sin(initialPitch) * thirdCamDist
+    );
+    _thirdLookTarget.set(initialState.x, initialLookY, initialState.z);
+    fpwCamera.position.set(
+      initialState.x + Math.sin(fpwYaw) * initialHorizontalDistance,
+      initialCameraY,
+      initialState.z + Math.cos(fpwYaw) * initialHorizontalDistance
+    );
+    fpwCamera.lookAt(_thirdLookTarget);
+    fpwCamera.updateMatrixWorld(true);
+
+    const firstPersonWarmupCamera = fpwCamera.clone();
+    firstPersonWarmupCamera.rotation.order = 'YXZ';
+    firstPersonWarmupCamera.position.set(
+      initialState.x,
+      initialState.y + (initialState.isCrouching ? 1.12 : 1.62),
+      initialState.z
+    );
+    firstPersonWarmupCamera.rotation.set(-0.04, fpwYaw, 0, 'YXZ');
+    firstPersonWarmupCamera.updateMatrixWorld(true);
+
+    const startRendering = async () => {
+      try {
+        if (isSoftwareGl) {
+          renderer.compile(scene, camera);
+          renderer.compile(scene, fpwCamera);
+          renderer.compile(scene, firstPersonWarmupCamera);
+        } else {
+          await warmupSceneViews(
+            renderer,
+            scene,
+            [camera, fpwCamera, firstPersonWarmupCamera],
+            sceneLods,
+            () => disposed
+          );
+        }
+      } catch (error) {
+        if (!disposed) {
+          console.warn('[friendly-potato] Camera warm-up failed; continuing with renderer fallback.', error);
+          try {
+            renderer.compile(scene, camera);
+            renderer.compile(scene, fpwCamera);
+            renderer.compile(scene, firstPersonWarmupCamera);
+          } catch {
+            // The first normal frame remains the final fallback.
+          }
+        }
+      }
+      if (disposed) return;
+
+      const initialRenderCamera =
+        cameraViewModeRef.current !== 'iso' &&
+        !buildModeRef.current &&
+        gameModeRef.current !== 'title' &&
+        studioDrawerRef.current === 'none'
+          ? fpwCamera
+          : camera;
+      updateSceneLods(sceneLods, initialRenderCamera);
+      if (postPipeline) {
+        const focusDistance =
+          initialRenderCamera === camera
+            ? camera.position.distanceTo(_currentTarget)
+            : fpwCamera.position.distanceTo(_thirdLookTarget);
+        postPipeline.render(initialRenderCamera, lastIndoorActive, simRef.current.elapsed, focusDistance);
+      } else {
+        renderer.render(scene, initialRenderCamera);
+      }
+      onSceneReady?.();
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    };
+    void startRendering();
 
     return () => {
       disposed = true;
