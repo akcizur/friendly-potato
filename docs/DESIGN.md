@@ -713,7 +713,7 @@ Cílové rozdělení:
 | `config/traffic.json` | Ambientní doprava a pravidla provozu | Návrh |
 | `config/behavior.json` | Rutiny a chování NPC a zvířat | Návrh |
 | `config/buildings.json` | Typy budov, půdorysy a fasády | Návrh |
-| `config/vehicles.json`` | Parametry ambientních a hráčských vozidel | Návrh |
+| `config/vehicles.json` | Parametry ambientních a hráčských vozidel | Návrh |
 
 Konfiguraci nerozděluj do mnoha souborů jen kvůli formě. Struktura má odpovídat skutečnému vlastnictví dat.
 
