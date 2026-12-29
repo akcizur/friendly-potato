@@ -458,7 +458,7 @@ export interface LivingWorldState {
 
 const ROAD_EAST_LANE_Z = 5.8;
 const ROAD_WEST_LANE_Z = 3.0;
-const ROAD_WRAP_X = 36;
+const ROAD_WRAP_X = WORLD_BOUND_X - 2;
 const CROSSWALK_XS = COURSE.road.crosswalkXs;
 
 function wrapAngle(a: number): number {
